@@ -30,6 +30,7 @@ const GEOMETRIC_DEFAULT_WEIGHTS = Object.freeze({
 const FONT_GROUND_SCALE_MAX = 48;
 const SVG_GROUND_SCALE_MAX = 56;
 const GEOMETRIC_DEFAULT_TILE_SIZE = 33;
+const PLAYGROUND_STIPPLE_COUNT = 7;
 const CARTOGRAPHIC_PRESETS = Object.freeze({
   "dense-dots": { family: "glyph", glyph: "circle", angle: 0, rowOffset: 0.5, spacingRatio: 0.34 },
   horizontal: { family: "line", shape: "straight", angle: 0 },
@@ -1178,11 +1179,11 @@ function geometricWeight(style, size = style.tile) {
 
 function createGeometricDefinition(style, size = style.tile) {
   const pixelRatio = geometricPixelRatio(style);
-  // Ground-scaled stipple variants share one normalized point set. Scaling
-  // the tile and the dots therefore preserves the exact texture instead of
-  // generating a new random density at every integer zoom.
-  const stippleCount = style.pattern === "stipple" && style.geometricScale.mode === "map"
-    ? Math.max(1, Math.round((style.tile / 6) ** 2))
+  // Stipple variants share one normalized point set in both scale modes.
+  // Keeping the count fixed means switching to ground scale does not change
+  // the texture at the reference zoom; only its behaviour across zooms does.
+  const stippleCount = style.pattern === "stipple"
+    ? PLAYGROUND_STIPPLE_COUNT
     : undefined;
   return {
     kind: "geometric",

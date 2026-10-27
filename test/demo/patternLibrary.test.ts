@@ -158,7 +158,7 @@ describe("demo pattern library", () => {
 
   it("keeps every patterned fill legible when zoomed out", () => {
     expect(demo).toMatch(/function geometricWeight[\s\S]*?readabilityFloor[\s\S]*?Math\.max\(readableMinimum/);
-    expect(demo).toMatch(/const stippleCount = style\.pattern === "stipple"[\s\S]*?style\.tile \/ 6/);
+    expect(demo).toMatch(/const stippleCount = style\.pattern === "stipple"[\s\S]*?PLAYGROUND_STIPPLE_COUNT/);
     expect(demo).toMatch(/const minimumTile = Math\.min\(style\.tile, 8\)/);
     expect(demo).toMatch(/function createFontZoomVariants[\s\S]*?effectiveFontFill/);
     expect(demo).toMatch(/id="fontScaleModeSeg"[\s\S]*?data-font-scale-mode="map"/);
@@ -440,6 +440,14 @@ describe("demo pattern library", () => {
     expect(demo).toMatch(/\$\("angleControl"\)\.hidden = !angleEnabled/);
     expect(demo).toMatch(/const preset = CARTOGRAPHIC_PRESETS\[style\.cartographicPreset\][\s\S]*?preset\?\.family === "glyph"[\s\S]*?preset\?\.family === "line"[\s\S]*?style\.pattern === "dots"/);
     expect(demo).toMatch(/focusEditor && designContext === "set"[\s\S]*?openTool\("fill"\)[\s\S]*?patternFineTune/);
+  });
+
+  it("keeps stipple density unchanged when switching scale units", () => {
+    expect(demo).toContain("const PLAYGROUND_STIPPLE_COUNT = 7;");
+    expect(demo).toMatch(
+      /const stippleCount = style\.pattern === "stipple"[\s\S]*?\? PLAYGROUND_STIPPLE_COUNT[\s\S]*?: undefined/,
+    );
+    expect(demo).not.toContain("(style.tile / 6) ** 2");
   });
 
   it("keeps Graduated focused on curated low-to-high texture ramps", () => {
