@@ -26,6 +26,21 @@
         </span>
         <span class="brand-name">Stipple</span>
       </div>
+      <div class="history-controls" role="group" aria-label="Edit history">
+        <button type="button" class="history-button" id="historyUndo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.5 5 3 8.5 6.5 12" />
+            <path d="M3.5 8.5h6.2c3 0 4.8 1.7 4.8 4.5" />
+          </svg>
+        </button>
+        <button type="button" class="history-button" id="historyRedo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled>
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m11.5 5 3.5 3.5-3.5 3.5" />
+            <path d="M14.5 8.5H8.3c-3 0-4.8 1.7-4.8 4.5" />
+          </svg>
+        </button>
+        <span class="save-status" id="saveStatus" role="status" aria-live="polite">Autosaved</span>
+      </div>
       <nav class="menubar" aria-label="Application menu">
         <a class="menu-button topbar-link" href="https://github.com/francoisbl/stipple" target="_blank" rel="noopener" aria-label="Documentation on GitHub">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

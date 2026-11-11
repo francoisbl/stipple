@@ -470,6 +470,46 @@ textarea {
 .brand-mark { display: flex; color: var(--accent); }
 .brand-mark svg { width: 18px; height: 18px; display: block; }
 .brand-name { font-size: 14px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.history-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.history-button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.history-button svg { width: 18px; height: 18px; }
+.history-button:hover:not(:disabled) { color: var(--accent); background: var(--accent-faint); }
+.history-button:disabled { opacity: .3; cursor: default; }
+.save-status {
+  min-width: 62px;
+  margin-left: 5px;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.save-status::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  display: inline-block;
+  margin: 0 5px 1px 0;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.save-status.warning { color: #8b5a1f; }
+.save-status.warning::before { background: #b97827; }
 .menubar { display: flex; gap: 2px; }
 .menu { position: relative; }
 .menu-button {
@@ -1478,4 +1518,8 @@ input:disabled { cursor: not-allowed; }
   .layers-popover,
   .basemap-popover { width: min(286px, calc(100vw - 54px)); }
   .brand-name { display: none; }
+  .save-status { display: none; }
+  .topbar { gap: 5px; padding-left: 10px; }
+  .topbar-link span { display: none; }
+  .topbar-link { padding: 0 7px; }
 }

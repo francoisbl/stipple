@@ -2435,6 +2435,241 @@ function restoreDesignWorkspace(workspace) {
   fitWorkspaceFeatures();
 }
 
+// Undo/redo and session recovery share the exact same serializable workspace
+// snapshot. Keeping this separate from the exported Pattern configuration is
+// intentional: the editor session also includes geometry, selections, the
+// active design mode, and graduated-pattern controls.
+const SESSION_STORAGE_KEY = "stipple:workspace:v1";
+const SESSION_SNAPSHOT_VERSION = 1;
+const HISTORY_LIMIT = 50;
+const AUTOSAVE_SIZE_LIMIT = 4_500_000;
+let playgroundHistory = [];
+let playgroundHistoryIndex = -1;
+let historyCommitTimer = 0;
+let restoringPlaygroundSnapshot = false;
+let historyTrackingReady = false;
+
+function workspaceSnapshot() {
+  captureDesignWorkspace(designContext);
+  const center = map.getCenter();
+  return {
+    version: SESSION_SNAPSHOT_VERSION,
+    designContext,
+    workspaces: Object.fromEntries(
+      Array.from(designWorkspaces, ([context, workspace]) => [context, clone(workspace)]),
+    ),
+    sequence: {
+      state: clone(sequenceState),
+      baseStyle: sequenceBaseStyle ? clone(sequenceBaseStyle) : null,
+      presetId: sequencePresetId,
+      styling: sequenceStyling,
+    },
+    basemap: selectedBasemap,
+    view: {
+      center: [center.lng, center.lat],
+      zoom: map.getZoom(),
+      bearing: map.getBearing(),
+      pitch: map.getPitch(),
+    },
+  };
+}
+
+function workspaceSnapshotSignature(snapshot) {
+  const comparable = clone(snapshot);
+  delete comparable.view;
+  Object.values(comparable.workspaces || {}).forEach((workspace) => {
+    delete workspace.selectedIndex;
+  });
+  return JSON.stringify(comparable);
+}
+
+function updateHistoryControls() {
+  $("historyUndo").disabled = playgroundHistoryIndex <= 0;
+  $("historyRedo").disabled = playgroundHistoryIndex < 0
+    || playgroundHistoryIndex >= playgroundHistory.length - 1;
+}
+
+function updateSaveStatus(message, warning = false) {
+  const status = $("saveStatus");
+  status.textContent = message;
+  status.classList.toggle("warning", warning);
+}
+
+function persistWorkspaceSnapshot(snapshot) {
+  try {
+    const serialized = JSON.stringify(snapshot);
+    if (serialized.length > AUTOSAVE_SIZE_LIMIT) {
+      updateSaveStatus("Too large to save", true);
+      return false;
+    }
+    localStorage.setItem(SESSION_STORAGE_KEY, serialized);
+    updateSaveStatus("Autosaved");
+    return true;
+  } catch {
+    updateSaveStatus("Not saved", true);
+    return false;
+  }
+}
+
+function loadPersistedWorkspaceSnapshot() {
+  try {
+    const serialized = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!serialized) return null;
+    const snapshot = JSON.parse(serialized);
+    return snapshot?.version === SESSION_SNAPSHOT_VERSION ? snapshot : null;
+  } catch {
+    return null;
+  }
+}
+
+function applyDesignContextChrome(context) {
+  $("panel").classList.toggle("pattern-context", context === "pattern");
+  $("panel").classList.toggle("sequence-context", context === "sequence");
+  $("panel").classList.toggle("set-context", context === "set");
+  $("panel").classList.toggle("sequence-styling", context === "sequence" && sequenceStyling);
+  document.querySelectorAll("#designContextTabs [data-design-context]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.designContext === context);
+  });
+  updateLayersRailAvailability();
+}
+
+function restorePlaygroundSnapshot(snapshot, { restoreView = true } = {}) {
+  if (!snapshot || snapshot.version !== SESSION_SNAPSHOT_VERSION) return false;
+  if (!["pattern", "set", "sequence"].includes(snapshot.designContext)) return false;
+  const activeWorkspace = snapshot.workspaces?.[snapshot.designContext];
+  if (!activeWorkspace?.entries?.length) return false;
+
+  clearTimeout(historyCommitTimer);
+  restoringPlaygroundSnapshot = true;
+  try {
+    designWorkspaces.clear();
+    Object.entries(snapshot.workspaces || {}).forEach(([context, workspace]) => {
+      if (["pattern", "set", "sequence"].includes(context) && workspace?.entries?.length) {
+        designWorkspaces.set(context, clone(workspace));
+      }
+    });
+    if (snapshot.sequence?.state) {
+      Object.assign(sequenceState, clone(snapshot.sequence.state));
+    }
+    sequenceBaseStyle = snapshot.sequence?.baseStyle
+      ? clone(snapshot.sequence.baseStyle)
+      : null;
+    sequencePresetId = snapshot.sequence?.presetId || "dots";
+    sequenceStyling = Boolean(snapshot.sequence?.styling);
+    designContext = snapshot.designContext;
+    basemapBeforeThematic = null;
+    applyDesignContextChrome(designContext);
+    openTool("fill");
+    restoreDesignWorkspace(clone(activeWorkspace));
+    updateCategoryControls();
+    renderDesignLegend();
+    updateSequenceControls();
+    updateStyleTransferControls();
+    if (snapshot.basemap && BASEMAP_LABELS[snapshot.basemap]) {
+      setBasemap(snapshot.basemap);
+    }
+    if (restoreView && snapshot.view?.center?.length === 2) {
+      map.jumpTo({
+        center: snapshot.view.center,
+        zoom: snapshot.view.zoom,
+        bearing: snapshot.view.bearing,
+        pitch: snapshot.view.pitch,
+      });
+    }
+    return true;
+  } catch (error) {
+    console.error("Workspace snapshot could not be restored", error);
+    return false;
+  } finally {
+    restoringPlaygroundSnapshot = false;
+  }
+}
+
+function commitPlaygroundSnapshot() {
+  if (!historyTrackingReady || restoringPlaygroundSnapshot) return false;
+  const snapshot = workspaceSnapshot();
+  const signature = workspaceSnapshotSignature(snapshot);
+  const current = playgroundHistory[playgroundHistoryIndex];
+  if (current?.signature === signature) {
+    current.snapshot = snapshot;
+    persistWorkspaceSnapshot(snapshot);
+    return false;
+  }
+  playgroundHistory.splice(playgroundHistoryIndex + 1);
+  playgroundHistory.push({ snapshot, signature });
+  if (playgroundHistory.length > HISTORY_LIMIT) playgroundHistory.shift();
+  playgroundHistoryIndex = playgroundHistory.length - 1;
+  persistWorkspaceSnapshot(snapshot);
+  updateHistoryControls();
+  return true;
+}
+
+function scheduleHistoryCommit(delay = 0) {
+  if (!historyTrackingReady || restoringPlaygroundSnapshot) return;
+  clearTimeout(historyCommitTimer);
+  historyCommitTimer = setTimeout(commitPlaygroundSnapshot, delay);
+}
+
+function flushHistoryCommit() {
+  clearTimeout(historyCommitTimer);
+  historyCommitTimer = 0;
+  commitPlaygroundSnapshot();
+}
+
+function stepPlaygroundHistory(direction) {
+  flushHistoryCommit();
+  const nextIndex = playgroundHistoryIndex + direction;
+  if (nextIndex < 0 || nextIndex >= playgroundHistory.length) return;
+  playgroundHistoryIndex = nextIndex;
+  const entry = playgroundHistory[playgroundHistoryIndex];
+  // Editing history should not unexpectedly pan or zoom the map. The view is
+  // restored only when recovering a session after a page reload.
+  if (restorePlaygroundSnapshot(entry.snapshot, { restoreView: false })) {
+    persistWorkspaceSnapshot(entry.snapshot);
+    updateHistoryControls();
+    toast(direction < 0 ? "Undone" : "Redone");
+  }
+}
+
+function isTextEditingTarget(target) {
+  return target instanceof HTMLElement && (
+    target.isContentEditable
+    || target.matches("textarea, input[type=text], input[type=number], input[type=search]")
+  );
+}
+
+function initializePlaygroundHistory() {
+  const initial = workspaceSnapshot();
+  playgroundHistory = [{
+    snapshot: initial,
+    signature: workspaceSnapshotSignature(initial),
+  }];
+  playgroundHistoryIndex = 0;
+  historyTrackingReady = true;
+  persistWorkspaceSnapshot(initial);
+  updateHistoryControls();
+
+  $("historyUndo").addEventListener("click", () => stepPlaygroundHistory(-1));
+  $("historyRedo").addEventListener("click", () => stepPlaygroundHistory(1));
+  document.addEventListener("input", () => scheduleHistoryCommit(280));
+  document.addEventListener("change", () => scheduleHistoryCommit());
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("#historyUndo, #historyRedo")) return;
+    scheduleHistoryCommit();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.altKey || (!event.metaKey && !event.ctrlKey) || isTextEditingTarget(event.target)) return;
+    const key = event.key.toLowerCase();
+    if (key === "z") {
+      event.preventDefault();
+      stepPlaygroundHistory(event.shiftKey ? 1 : -1);
+    } else if (key === "y" && !event.shiftKey) {
+      event.preventDefault();
+      stepPlaygroundHistory(1);
+    }
+  });
+}
+
 function showSelection(id) {
   Object.keys(FEATURES).forEach((featureId) => {
     const visibility = designContext !== "pattern" || featureId === id ? "none" : "visible";
@@ -2693,6 +2928,7 @@ function replaceWithImportedFeatures(features, fileName) {
   renderFeatureTable();
   selectLayer(firstId);
   fitAllFeatures();
+  scheduleHistoryCommit();
 }
 
 function selectLayer(id, { focusEditor = false } = {}) {
@@ -3084,14 +3320,7 @@ function setDesignContext(context) {
     basemapBeforeThematic = null;
   }
   designContext = context;
-  updateLayersRailAvailability();
-  $("panel").classList.toggle("pattern-context", context === "pattern");
-  $("panel").classList.toggle("sequence-context", context === "sequence");
-  $("panel").classList.toggle("set-context", context === "set");
-  $("panel").classList.toggle("sequence-styling", context === "sequence" && sequenceStyling);
-  document.querySelectorAll("#designContextTabs [data-design-context]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.designContext === context);
-  });
+  applyDesignContextChrome(context);
   openTool("fill");
   if (savedWorkspace) {
     restoreDesignWorkspace(savedWorkspace);
@@ -4936,6 +5165,10 @@ map.on("moveend", () => {
   } else if (!state.fontFill.on && state.pattern !== "solid") {
     updateGeometricScaleReadout();
   }
+  // Fit/ease animations often finish after the click that changed context.
+  // Refresh the autosaved view once the map has actually settled, without
+  // adding a new history entry (the view is excluded from its signature).
+  scheduleHistoryCommit(80);
 });
 
 function polygonLayerIds() {
@@ -4962,7 +5195,11 @@ map.on("load", async () => {
     toast("Built-in map geometry could not be loaded");
   }
   applyStateToUI();
-  generateFeatures();
+  const savedWorkspace = loadPersistedWorkspaceSnapshot();
+  const restored = savedWorkspace && restorePlaygroundSnapshot(savedWorkspace);
+  if (!restored) generateFeatures();
+  initializePlaygroundHistory();
+  if (restored) toast("Previous session restored");
   renderCuratedPatternPreviews().catch((error) => console.error("Pattern previews could not be rendered", error));
 });
 })();
