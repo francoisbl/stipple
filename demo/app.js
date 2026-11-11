@@ -2489,24 +2489,25 @@ function updateHistoryControls() {
     || playgroundHistoryIndex >= playgroundHistory.length - 1;
 }
 
-function updateSaveStatus(message, warning = false) {
-  const status = $("saveStatus");
-  status.textContent = message;
-  status.classList.toggle("warning", warning);
+let lastAutosaveWarning = "";
+function reportAutosaveWarning(message) {
+  if (message === lastAutosaveWarning) return;
+  lastAutosaveWarning = message;
+  toast(message);
 }
 
 function persistWorkspaceSnapshot(snapshot) {
   try {
     const serialized = JSON.stringify(snapshot);
     if (serialized.length > AUTOSAVE_SIZE_LIMIT) {
-      updateSaveStatus("Too large to save", true);
+      reportAutosaveWarning("This workspace is too large to autosave");
       return false;
     }
     localStorage.setItem(SESSION_STORAGE_KEY, serialized);
-    updateSaveStatus("Autosaved");
+    lastAutosaveWarning = "";
     return true;
   } catch {
-    updateSaveStatus("Not saved", true);
+    reportAutosaveWarning("Workspace could not be autosaved");
     return false;
   }
 }

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;500;600;700&family=Source+Serif+4:wght@500;600&display=swap" rel="stylesheet" />
-  <link href="./styles.css?v=0.8.0-categorized-randomization" rel="stylesheet" />
+  <link href="./styles.css?v=0.9.0-history-controls" rel="stylesheet" />
 </head>
 <body>
   <div id="app">
@@ -32,14 +32,15 @@
             <path d="M6.5 5 3 8.5 6.5 12" />
             <path d="M3.5 8.5h6.2c3 0 4.8 1.7 4.8 4.5" />
           </svg>
+          <span>Undo</span>
         </button>
         <button type="button" class="history-button" id="historyRedo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled>
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m11.5 5 3.5 3.5-3.5 3.5" />
             <path d="M14.5 8.5H8.3c-3 0-4.8 1.7-4.8 4.5" />
           </svg>
+          <span>Redo</span>
         </button>
-        <span class="save-status" id="saveStatus" role="status" aria-live="polite">Autosaved</span>
       </div>
       <nav class="menubar" aria-label="Application menu">
         <a class="menu-button topbar-link" href="https://github.com/francoisbl/stipple" target="_blank" rel="noopener" aria-label="Documentation on GitHub">
@@ -687,7 +688,7 @@
     });
     const app = document.createElement("script");
     app.type = "module";
-    app.src = "./app.js?v=0.8.0-categorized-randomization";
+    app.src = "./app.js?v=0.9.0-history-controls";
     document.body.append(app);
   </script>
 </body>

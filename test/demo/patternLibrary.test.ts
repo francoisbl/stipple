@@ -237,7 +237,7 @@ describe("demo pattern library", () => {
   });
 
   it("uses one predictable panel scroll instead of nested technical scrollers", () => {
-    expect(demo).toContain('styles.css?v=0.8.0-categorized-randomization');
+    expect(demo).toContain('styles.css?v=0.9.0-history-controls');
     expect(demo).toMatch(/\.panel-body \{[^}]*scrollbar-gutter: stable both-edges;/);
     expect(demo).toMatch(/\.panel-body\.inspector-scroll-mode \{[^}]*overflow-y: auto;/);
     expect(demo).toMatch(/\.panel-body\.inspector-scroll-mode > \.font-settings\.active\.active-mode \{[^}]*overflow: visible;/);
