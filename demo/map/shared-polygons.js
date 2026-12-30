@@ -1,7 +1,7 @@
 export const POLYGON_SOURCE_ID = "stipple-polygons";
 export const FEATURE_ID_PROPERTY = "__stippleFeatureId";
 
-const OVERLAYS = ["idle", "idle-line", "selection"].map((name) => `${POLYGON_SOURCE_ID}-${name}`);
+const SELECTION_LAYER_ID = `${POLYGON_SOURCE_ID}-selection`;
 const featureKey = ["get", FEATURE_ID_PROPERTY];
 
 function valueAtZoom(value, zoom) {
@@ -65,12 +65,9 @@ export function createSharedPolygonStore(map) {
       promoteId: FEATURE_ID_PROPERTY,
       type: "geojson", data: { type: "FeatureCollection", features: [] },
     });
-    map.addLayer({ id: OVERLAYS[0], type: "fill", source: POLYGON_SOURCE_ID,
-      paint: { "fill-color": "#cbd2cf", "fill-opacity": 0.9 } });
-    map.addLayer({ id: OVERLAYS[1], type: "line", source: POLYGON_SOURCE_ID,
-      paint: { "line-color": "#87928d", "line-width": 1.2, "line-opacity": 0.9 } });
-    map.addLayer({ id: OVERLAYS[2], type: "line", source: POLYGON_SOURCE_ID,
-      paint: { "line-color": "#2c6a5b", "line-width": 1.8, "line-opacity": 0.9 } });
+    // Selection only adds an editing outline; every polygon keeps its own fill.
+    map.addLayer({ id: SELECTION_LAYER_ID, type: "line", source: POLYGON_SOURCE_ID,
+      paint: { "line-color": "#2c6a5b", "line-width": 1.8, "line-opacity": 0 } });
   }
 
   function compiledLayers() {
@@ -120,7 +117,7 @@ export function createSharedPolygonStore(map) {
     }
     for (const layer of compiled) {
       const previous = installed.get(layer.id);
-      if (!previous) map.addLayer(layer, OVERLAYS[0]);
+      if (!previous) map.addLayer(layer, SELECTION_LAYER_ID);
       else {
         if (JSON.stringify(previous.filter) !== JSON.stringify(layer.filter)) map.setFilter(layer.id, layer.filter);
         for (const [property, value] of Object.entries(layer.paint)) {
@@ -128,7 +125,7 @@ export function createSharedPolygonStore(map) {
         }
       }
       installed.set(layer.id, layer);
-      map.moveLayer(layer.id, OVERLAYS[0]);
+      map.moveLayer(layer.id, SELECTION_LAYER_ID);
     }
     // Feature-state changes paint without replacing data or changing filters.
     if (appliedSelectionId !== selectedId) {
@@ -138,13 +135,10 @@ export function createSharedPolygonStore(map) {
     }
     if (appliedSinglePattern !== singlePattern) {
       const selected = ["boolean", ["feature-state", "selected"], false];
-      const idleOpacity = singlePattern ? ["case", selected, 0, 0.9] : 0;
-      map.setPaintProperty(OVERLAYS[0], "fill-opacity", idleOpacity);
-      map.setPaintProperty(OVERLAYS[1], "line-opacity", idleOpacity);
-      map.setPaintProperty(OVERLAYS[2], "line-opacity", singlePattern ? ["case", selected, 0.9, 0] : 0);
+      map.setPaintProperty(SELECTION_LAYER_ID, "line-opacity", singlePattern ? ["case", selected, 0.9, 0] : 0);
       appliedSinglePattern = singlePattern;
     }
-    OVERLAYS.forEach((id) => map.moveLayer(id));
+    map.moveLayer(SELECTION_LAYER_ID);
   }
 
   return {
@@ -174,6 +168,6 @@ export function createSharedPolygonStore(map) {
       entry.layer.paint[property] = value;
       schedule();
     },
-    layerIds() { return [...installed.keys(), ...OVERLAYS].filter((id) => map.getLayer(id)); },
+    layerIds() { return [...installed.keys(), SELECTION_LAYER_ID].filter((id) => map.getLayer(id)); },
   };
 }

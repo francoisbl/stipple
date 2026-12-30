@@ -50,7 +50,11 @@ async function downloadSprite(page: Page) {
     expect(value.x + value.width).toBeLessThan(png.readUInt32BE(16));
     expect(value.y + value.height).toBeLessThan(png.readUInt32BE(20));
   }
-  return { files, ids: Object.keys(base).sort(), style: JSON.parse(files.get(root + "style.json")!.toString()) };
+  const style = JSON.parse(files.get(root + "style.json")!.toString());
+  // The editing outline belongs to the playground, never to the exported map.
+  expect(JSON.stringify(style)).not.toContain("feature-state");
+  expect(style.layers.some((layer: any) => layer.id === "stipple-polygons-selection")).toBe(false);
+  return { files, ids: Object.keys(base).sort(), style };
 }
 
 async function consumeSprite(browser: Browser, files: Map<string, Buffer>, ids: string[], pixelRatio: number) {

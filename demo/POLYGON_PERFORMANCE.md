@@ -33,6 +33,11 @@ heap bytes, and 48.30 → 15.92 ms repaint frame intervals. Those reports record
 the dirty worktree, environment and raw samples; the single samples above
 remain the original task-4 measurements.
 
+The editor now uses only an outline to identify the active single pattern,
+without dimming other polygons. Removing the two dimming layers reduces the
+default shared layer count from six to four; the measurements above describe
+the earlier implementation.
+
 ## Reproduce
 
 Install the project's dependencies and Playwright Chromium, then run:

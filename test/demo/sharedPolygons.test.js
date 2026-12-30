@@ -34,7 +34,7 @@ describe("shared polygon rendering", () => {
     }
     await Promise.resolve();
     expect(app.sources.size).toBe(1);
-    expect(app.layers.size).toBe(4);
+    expect(app.layers.size).toBe(2);
     const source = app.sources.values().next().value;
     expect(source.promoteId).toBe(FEATURE_ID_PROPERTY);
     expect(source.setData).toHaveBeenCalledTimes(1);
@@ -52,9 +52,20 @@ describe("shared polygon rendering", () => {
       { source: "stipple-polygons", id: "feature_0" }, { selected: true },
     );
     app.map.setFilter.mockClear();
+    app.map.setPaintProperty.mockClear();
+    const fill = structuredClone(app.layers.get("stipple-polygons-solid"));
     app.store.setSelection("feature_1", true);
     await Promise.resolve();
     expect(app.map.setFilter).not.toHaveBeenCalled();
+    expect(app.map.setPaintProperty).not.toHaveBeenCalled();
+    expect(app.layers.get("stipple-polygons-solid")).toEqual(fill);
+    expect(app.layers.get("stipple-polygons-selection").paint["line-opacity"]).toEqual(
+      ["case", ["boolean", ["feature-state", "selected"], false], 0.9, 0],
+    );
+    expect(app.map.setFeatureState.mock.calls.slice(-2)).toEqual([
+      [{ source: "stipple-polygons", id: "feature_0" }, { selected: false }],
+      [{ source: "stipple-polygons", id: "feature_1" }, { selected: true }],
+    ]);
     expect(source.setData).toHaveBeenCalledTimes(1);
   });
 
@@ -89,12 +100,12 @@ describe("shared polygon rendering", () => {
       } });
     }
     await Promise.resolve();
-    expect(app.layers.size).toBe(5);
+    expect(app.layers.size).toBe(3);
     app.store.removeLayer("one__line");
     app.store.remove("one");
     app.store.setSelection("two", false);
     await Promise.resolve();
-    expect(app.layers.size).toBe(4);
+    expect(app.layers.size).toBe(2);
     expect(app.layers.get("stipple-polygons-selection").paint["line-opacity"]).toBe(0);
     const data = app.sources.values().next().value.setData.mock.lastCall[0];
     expect(data.features.map(({ id }) => id)).toEqual(["two"]);
