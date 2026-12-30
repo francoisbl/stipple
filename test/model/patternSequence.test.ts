@@ -95,8 +95,12 @@ describe("PatternSequence", () => {
       },
       overrides: [],
     });
-    expect(materializePatternSequence(sequence).map((step) => step.value))
-      .toEqual([48, 33.94112549695428, 24, 16.97056274847714, 12]);
+    const values = materializePatternSequence(sequence).map((step) => step.value);
+    const expected = [48, 33.94112549695428, 24, 16.97056274847714, 12];
+    expect(values).toHaveLength(expected.length);
+    // V8 versions can differ by one ULP for fractional powers. Check the
+    // geometric progression to twelve decimal places, not its final bit.
+    values.forEach((value, index) => expect(value).toBeCloseTo(expected[index], 12));
     expect(() => parsePatternSequence({
       ...sequence,
       variation: { ...sequence.variation, end: 0 },

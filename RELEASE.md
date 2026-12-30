@@ -32,6 +32,9 @@ npm run benchmark -- --samples=3
 npm run test:package -- --browser
 ```
 
+CI checks the unit tests, types and installed archive on both Node 22 and 24.
+The publication workflow uses Node 24, including its verification job.
+
 The reader-enabled browser command downloads pinned JS/WASM readers and converts
 small original fixtures. It needs network access. Without `E2E_EXTERNAL_READERS`,
 the regular browser suite keeps ordinary editor checks independent of reader
