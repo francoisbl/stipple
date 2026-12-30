@@ -1,0 +1,21 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "West" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[4.20, 50.80], [4.30, 50.80], [4.30, 50.90], [4.20, 50.90], [4.20, 50.80]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "East" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[4.40, 50.80], [4.50, 50.80], [4.50, 50.90], [4.40, 50.90], [4.40, 50.80]]]
+      }
+    }
+  ]
+}

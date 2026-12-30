@@ -1,0 +1,99 @@
+name: Publish npm package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Require the matching release tag
+        id: version
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json'));
+          const lock = JSON.parse(readFileSync('package-lock.json'));
+          assert.equal(pkg.name, 'stipple-maplibre');
+          assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+          assert.equal(process.env.RELEASE_REF, `refs/tags/v${pkg.version}`, 'Dispatch from the matching version tag');
+          assert.equal(lock.version, pkg.version);
+          assert.equal(lock.packages[''].version, pkg.version);
+          appendFileSync(process.env.GITHUB_OUTPUT, `version=${pkg.version}\n`);
+          JS
+      - run: npm ci
+      - run: npm run validate
+      - run: npm audit --audit-level=moderate
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:e2e
+        env:
+          E2E_EXTERNAL_READERS: "1"
+      - run: npm run test:package -- --browser
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-publication-candidate
+          path: |
+            artifacts/package/*.tgz
+            artifacts/package/report.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-publication-candidate
+          path: artifacts/package
+      - name: Check npm and the exact verified archive
+        env:
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          const npm = execFileSync('npm', ['--version'], {encoding: 'utf8'}).trim().split('.').map(Number);
+          assert(npm[0] > 11 || npm[0] === 11 && (npm[1] > 5 || npm[1] === 5 && npm[2] >= 1), 'Trusted publishing requires npm >=11.5.1');
+          const report = JSON.parse(readFileSync('artifacts/package/report.json'));
+          assert.equal(report.name, 'stipple-maplibre');
+          assert.equal(report.version, process.env.RELEASE_VERSION);
+          assert.equal(report.filename, `stipple-maplibre-${report.version}.tgz`);
+          assert.equal(report.browser, true);
+          assert.equal(report.types.skipLibCheck, false);
+          const data = readFileSync(`artifacts/package/${report.filename}`);
+          assert.equal(`sha512-${createHash('sha512').update(data).digest('base64')}`, report.integrity);
+          JS
+      - name: Publish verified archive with provenance
+        env:
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: npm publish "artifacts/package/stipple-maplibre-${RELEASE_VERSION}.tgz" --access public --tag latest --provenance --registry=https://registry.npmjs.org

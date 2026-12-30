@@ -197,8 +197,10 @@ npm run build
 ```
 
 The repository itself is the `stipple-maplibre` package, so you do not need to
-install it separately. Then open the local
-[`demo/index.html`](./demo/index.html) file in your browser.
+install it separately. Serve the repository over HTTP and open
+[`demo/index.html`](./demo/index.html); module imports and workers require an
+HTTP origin. `node scripts/serve-e2e.mjs` serves it at
+`http://127.0.0.1:4173/demo/` after building.
 
 ## Supported file formats
 
@@ -210,8 +212,15 @@ Polygon and MultiPolygon features are supported. If a file contains several
 polygon parts, each one can have its own style. Non-polygon features are
 ignored.
 
-Imports are limited to 200 MB per dataset and the first 64 polygon parts.
-Formats with a known CRS are reprojected to WGS84 in the browser.
+Imports run in a dedicated worker with stage updates and a Cancel import
+button. The existing map is preserved on cancellation or failure. Format
+readers are downloaded only when needed; file contents stay in the browser.
+
+Limits are 200 MB of selected files, 10,000 polygon parts to validate and the
+first 64 parts to edit. Additional geometry, output-size and timeout limits
+are documented in [`demo/IMPORT_WORKERS.md`](./demo/IMPORT_WORKERS.md).
+GDAL and Shapefile readers reproject known CRS to WGS84; GeoParquet must
+already use WGS84/CRS84.
 
 ## Installation
 
@@ -352,7 +361,19 @@ The playground can export:
 - ready-to-use MapLibre code;
 - a reusable Stipple configuration;
 - a static bundle containing style layers, generated pattern images, and an
-  integration helper.
+  integration helper;
+- a standard MapLibre sprite bundle with 1×/2× PNG atlases, JSON indexes and
+  a complete example style that MapLibre loads directly.
+
+For the sprite export, choose **Download MapLibre sprite**, host the extracted
+folder over HTTP(S), then set the root `sprite` field in `style.json` to your
+absolute hosting URL without an extension (for example,
+`https://your-host.example/maps/sprite`). Pass the URL of `style.json` to the
+MapLibre map's `style` option. MapLibre chooses the appropriate atlas density
+automatically; this path requires no Stipple runtime or image installation code.
+The example uses synthetic rectangles. Adapt `layers.json` to your own source
+to reuse the motifs on your data. See [the sprite export guide](./demo/SPRITE_EXPORT.md)
+for the file layout, size limits and source properties.
 
 For lower-level, code-driven styles, `buildStyleFragment` creates the
 background, pattern, and outline layers together. The resulting style metadata
@@ -382,14 +403,15 @@ patterns.dispose();
 
 ## Are exported styles normal MapLibre JSON?
 
-The layers are normal MapLibre layers, with one additional runtime step:
-generated textures cannot live inside plain style JSON. Stipple stores their
-recipes in versioned layer metadata, then recreates and installs the images
-when the style loads.
+The runtime integration exports normal MapLibre layers with recipes in
+versioned metadata. `installPatternFills` recreates and installs the textures
+when the style loads. A JSON layer fragment alone does not include its images.
 
 MapLibre, Maputnik, and MapLibre Native do not interpret the
 `maplibre-pattern-fills:v1` metadata on their own. Call `installPatternFills`,
-or export the generated PNG bundle when a runtime dependency is not suitable.
+or use the standard sprite export to reference prerendered images directly in
+a complete style. The individual PNG bundle with its integration helper is
+also available.
 
 The metadata format is documented in
 [`schema/pattern-metadata-v1.schema.json`](./schema/pattern-metadata-v1.schema.json).
@@ -433,7 +455,41 @@ must allow `blob:` in `img-src`.
 
 The package targets modern evergreen browsers and Node.js 18 or newer. SVG
 and font rasterization need a browser; the geometric pattern engine also runs
-in Node.
+in Node. CI verifies the public MapLibre integration against the pinned
+compatibility targets for majors 4, 5, and 6: 4.7.1,
+5.24.1, and 6.22.0.
+
+Repository development uses Node.js 22. Install the Playwright browsers once,
+then run the browser suite with:
+
+```bash
+npx playwright install chromium firefox webkit
+npm run test:e2e
+```
+
+The suite exercises the playground on all three engines, captures console and
+page errors, and keeps one canonical Chromium screenshot for the style editor.
+The GitHub Actions compatibility matrix temporarily installs each supported
+MapLibre major without adding the older versions to the package lock.
+
+The playground also has axe and keyboard checks on all three engines, covering
+editor tabs, selection, popovers, imports and exports. It supports compact
+layouts and reduced motion. See the [accessibility guide and manual keyboard
+recipe](./demo/ACCESSIBILITY.md) for verification scope and shortcuts.
+
+For the 0.6.0 modernization release, see the [migration guide](./MIGRATION.md),
+[deployment/CSP guide](./demo/DEPLOYMENT.md), [runnable examples](./examples/README.md),
+[repeatable benchmarks and budgets](./benchmarks/README.md), and
+[release verification procedure](./RELEASE.md).
+
+```sh
+npm run benchmark -- --samples=3
+npm run test:package -- --browser
+```
+
+These commands produce local measurement reports and an installed-archive
+smoke check. The [release procedure](./RELEASE.md) describes the versioned
+archive, publication rehearsal and manual npm publishing workflow.
 
 ## Repository structure
 
@@ -445,7 +501,7 @@ in Node.
 
 ## Project status
 
-Version `0.5.0` is available on
+This repository targets version `0.6.0`. Published versions are listed on
 [npm](https://www.npmjs.com/package/stipple-maplibre). The whole-symbol
 scatter API is the only part currently marked experimental.
 

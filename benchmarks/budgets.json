@@ -1,0 +1,11 @@
+{
+  "files": {
+    "dist/index.js": 163840,
+    "dist/index.global.js": 180224,
+    "dist/index.d.ts": 65536
+  },
+  "packageBytes": 163840,
+  "unpackedBytes": 524288,
+  "polygonSources": 1,
+  "defaultPolygonLayers": 7
+}

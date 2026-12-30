@@ -1,0 +1,37 @@
+{
+  "name": "stipple-maplibre",
+  "version": "0.5.0",
+  "filename": "stipple-maplibre-0.5.0.tgz",
+  "size": 87227,
+  "integrity": "sha512-OwxWL6PynO8GB4RSLn1Vy12YdaQDrt32V1yUG/bRew7gnhsBSk4T6LbXu34GGS5/zpuNjcDbg2XWhtx/iOHxDw==",
+  "unpackedSize": 388249,
+  "files": [
+    "CHANGELOG.md",
+    "LICENSE",
+    "MIGRATION.md",
+    "README.md",
+    "dist/index.d.ts",
+    "dist/index.global.js",
+    "dist/index.js",
+    "package.json",
+    "schema/pattern-metadata-v1.schema.json"
+  ],
+  "runtime": {
+    "node": "v22.22.2",
+    "exports": 57,
+    "images": 1,
+    "installedLayers": 1,
+    "esm": true,
+    "iife": true,
+    "schema": true
+  },
+  "types": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": false
+  },
+  "offlineInstall": true,
+  "browser": true,
+  "peerVersion": "4.7.1"
+}

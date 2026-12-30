@@ -9,14 +9,117 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Test
+  validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run validate
+      - run: npm run test:package
+      - run: npm audit --audit-level=moderate
+
+  browsers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:e2e
+      - run: npm run test:package -- --browser
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: verified-npm-package
+          path: artifacts/package/
+          retention-days: 14
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
+
+  vector-import-readers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test test/e2e/import-workers.spec.ts test/e2e/deployment.spec.ts --project=chromium
+        env:
+          E2E_EXTERNAL_READERS: "1"
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: vector-import-reader-report
+          path: playwright-report/
+          retention-days: 14
+
+  maplibre-compatibility:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - maplibre: 4.7.1
+            major: 4
+          - maplibre: 5.24.1
+            major: 5
+          - maplibre: 6.22.0
+            major: 6
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Keep the editor on its bundled MapLibre 6 while the separate sprite
+      # consumer loads the matrix SDK from node_modules.
+      - run: npm run build:pages
+      - run: npm install --no-save --ignore-scripts maplibre-gl@${{ matrix.maplibre }}
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:compat
+        env:
+          E2E_SKIP_PAGES: "1"
+          MAPLIBRE_EXPECTED_MAJOR: ${{ matrix.major }}
+      - run: npx playwright test test/e2e/modern-maplibre.spec.ts --project=chromium
+        env:
+          E2E_SKIP_PAGES: "1"
+          MAPLIBRE_EXPECTED_MAJOR: ${{ matrix.major }}
+      - run: npx playwright test test/e2e/sprite-export.spec.ts --project=chromium
+        env:
+          E2E_SKIP_PAGES: "1"
+      - run: npm run test:package -- --browser
+        env:
+          MAPLIBRE_EXPECTED_MAJOR: ${{ matrix.major }}
+
+  benchmarks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run benchmark -- --samples=3
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: benchmark-measurements
+          path: artifacts/benchmarks/
+          retention-days: 14

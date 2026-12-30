@@ -1,6 +1,6 @@
 {
   "name": "stipple-maplibre",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Runtime-generated geometric and SVG fill patterns for MapLibre GL JS, with deterministic styling and a visual playground.",
   "license": "MIT",
   "type": "module",
@@ -15,15 +15,21 @@
   },
   "files": [
     "dist",
-    "schema"
+    "schema",
+    "CHANGELOG.md",
+    "MIGRATION.md"
   ],
   "sideEffects": false,
   "scripts": {
     "build": "tsup",
     "build:pages": "npm run build && node scripts/build-pages.mjs",
     "dev": "tsup --watch",
-    "prepublishOnly": "npm run validate",
+    "prepublishOnly": "npm run validate && npm run test:package",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:compat": "playwright test test/e2e/compatibility.spec.ts --project=chromium",
+    "test:package": "npm run build && node scripts/verify-package.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "validate": "npm test && npm run typecheck && npm run build"
@@ -31,14 +37,24 @@
   "engines": {
     "node": ">=18"
   },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^22.12.0 || ^24.0.0 || >=26.0.0",
+      "onFail": "error"
+    }
+  },
   "peerDependencies": {
     "maplibre-gl": ">=4 <7"
   },
   "devDependencies": {
-    "maplibre-gl": "^6.0.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@maplibre/maplibre-gl-style-spec": "^27.7.0",
+    "@playwright/test": "^1.66.0",
+    "maplibre-gl": "^6.22.0",
     "tsup": "^8.3.5",
     "typescript": "^5.6.3",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "stipple",

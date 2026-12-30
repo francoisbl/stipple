@@ -1,0 +1,573 @@
+{
+  "formatVersion": 1,
+  "generatedAt": "2026-12-29T19:04:41.363Z",
+  "sampleCount": 3,
+  "baselineRef": "71e0789bb379a7bb6c2be7b2fc56fde509641e8e",
+  "revision": {
+    "head": "71e0789bb379a7bb6c2be7b2fc56fde509641e8e",
+    "dirty": true
+  },
+  "environment": {
+    "platform": "darwin",
+    "release": "25.6.0",
+    "arch": "arm64",
+    "node": "v22.22.2",
+    "cpu": "Apple M4 Pro",
+    "logicalCpus": 14,
+    "memoryGiB": 24,
+    "packageVersion": "0.5.0",
+    "maplibre": "6.22.0",
+    "browser": "chromium",
+    "browserVersion": "160.0.8195.19",
+    "reducedMotion": "reduce",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "experimentViewport": {
+      "width": 640,
+      "height": 480
+    }
+  },
+  "bundles": {
+    "dist/index.js": {
+      "bytes": 149588,
+      "maximum": 163840
+    },
+    "dist/index.global.js": {
+      "bytes": 160017,
+      "maximum": 180224
+    },
+    "dist/index.d.ts": {
+      "bytes": 44307,
+      "maximum": 65536
+    }
+  },
+  "scenarios": {
+    "catalog/lazy-resolver": {
+      "samples": [
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "catalog",
+          "mode": "lazy-resolver",
+          "generated": 1,
+          "submittedRgbaBytes": 65536,
+          "readyMs": 309.7000000476837
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "catalog",
+          "mode": "lazy-resolver",
+          "generated": 1,
+          "submittedRgbaBytes": 65536,
+          "readyMs": 309.89999997615814
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "catalog",
+          "mode": "lazy-resolver",
+          "generated": 1,
+          "submittedRgbaBytes": 65536,
+          "readyMs": 310.3000000715256
+        }
+      ],
+      "summary": {
+        "generated": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "submittedRgbaBytes": {
+          "min": 65536,
+          "median": 65536,
+          "max": 65536
+        },
+        "readyMs": {
+          "min": 309.7000000476837,
+          "median": 309.89999997615814,
+          "max": 310.3000000715256
+        }
+      }
+    },
+    "catalog/eager-fallback": {
+      "samples": [
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "catalog",
+          "mode": "eager-fallback",
+          "generated": 64,
+          "submittedRgbaBytes": 4194304,
+          "readyMs": 313.2999999523163
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "catalog",
+          "mode": "eager-fallback",
+          "generated": 64,
+          "submittedRgbaBytes": 4194304,
+          "readyMs": 298.10000002384186
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "catalog",
+          "mode": "eager-fallback",
+          "generated": 64,
+          "submittedRgbaBytes": 4194304,
+          "readyMs": 298.2999999523163
+        }
+      ],
+      "summary": {
+        "generated": {
+          "min": 64,
+          "median": 64,
+          "max": 64
+        },
+        "submittedRgbaBytes": {
+          "min": 4194304,
+          "median": 4194304,
+          "max": 4194304
+        },
+        "readyMs": {
+          "min": 298.10000002384186,
+          "median": 298.2999999523163,
+          "max": 313.2999999523163
+        }
+      }
+    },
+    "tint/sdf": {
+      "samples": [
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "tint",
+          "mode": "sdf",
+          "generated": 1,
+          "imageMutations": 1,
+          "submittedRgbaBytes": 16384,
+          "elapsedMs": 987.2000000476837,
+          "mutationCpuMs": 2.7000004053115845,
+          "before": {
+            "count": 22800,
+            "r": 37.578947368421055,
+            "g": 100,
+            "b": 68.76315789473684
+          },
+          "after": {
+            "count": 26400,
+            "r": 198.49988636363636,
+            "g": 69.40704545454545,
+            "b": 83.73863636363636
+          }
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "tint",
+          "mode": "sdf",
+          "generated": 1,
+          "imageMutations": 1,
+          "submittedRgbaBytes": 16384,
+          "elapsedMs": 1001.2000000476837,
+          "mutationCpuMs": 2.799999952316284,
+          "before": {
+            "count": 22800,
+            "r": 37.578947368421055,
+            "g": 100,
+            "b": 68.76315789473684
+          },
+          "after": {
+            "count": 26400,
+            "r": 198.49988636363636,
+            "g": 69.40704545454545,
+            "b": 83.73863636363636
+          }
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "tint",
+          "mode": "sdf",
+          "generated": 1,
+          "imageMutations": 1,
+          "submittedRgbaBytes": 16384,
+          "elapsedMs": 987.3000000715256,
+          "mutationCpuMs": 2.299999952316284,
+          "before": {
+            "count": 22800,
+            "r": 37.578947368421055,
+            "g": 100,
+            "b": 68.76315789473684
+          },
+          "after": {
+            "count": 26400,
+            "r": 198.49988636363636,
+            "g": 69.40704545454545,
+            "b": 83.73863636363636
+          }
+        }
+      ],
+      "summary": {
+        "generated": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "imageMutations": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "submittedRgbaBytes": {
+          "min": 16384,
+          "median": 16384,
+          "max": 16384
+        },
+        "elapsedMs": {
+          "min": 987.2000000476837,
+          "median": 987.3000000715256,
+          "max": 1001.2000000476837
+        },
+        "mutationCpuMs": {
+          "min": 2.299999952316284,
+          "median": 2.7000004053115845,
+          "max": 2.799999952316284
+        }
+      }
+    },
+    "tint/rgba-fallback": {
+      "samples": [
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "tint",
+          "mode": "rgba-fallback",
+          "generated": 61,
+          "imageMutations": 61,
+          "submittedRgbaBytes": 999424,
+          "elapsedMs": 974.8000000715256,
+          "mutationCpuMs": 6.000000238418579,
+          "before": {
+            "count": 22800,
+            "r": 42.14793859649123,
+            "g": 103.22811403508771,
+            "b": 72.70004385964913
+          },
+          "after": {
+            "count": 24000,
+            "r": 196.45120833333334,
+            "g": 62.567,
+            "b": 77.488875
+          }
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "tint",
+          "mode": "rgba-fallback",
+          "generated": 61,
+          "imageMutations": 61,
+          "submittedRgbaBytes": 999424,
+          "elapsedMs": 974.7000000476837,
+          "mutationCpuMs": 4.799999475479126,
+          "before": {
+            "count": 22800,
+            "r": 42.14793859649123,
+            "g": 103.22811403508771,
+            "b": 72.70004385964913
+          },
+          "after": {
+            "count": 24000,
+            "r": 196.45120833333334,
+            "g": 62.567,
+            "b": 77.488875
+          }
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "tint",
+          "mode": "rgba-fallback",
+          "generated": 61,
+          "imageMutations": 61,
+          "submittedRgbaBytes": 999424,
+          "elapsedMs": 973.6000000238419,
+          "mutationCpuMs": 5.100000262260437,
+          "before": {
+            "count": 22800,
+            "r": 42.14793859649123,
+            "g": 103.22811403508771,
+            "b": 72.70004385964913
+          },
+          "after": {
+            "count": 24000,
+            "r": 196.45120833333334,
+            "g": 62.567,
+            "b": 77.488875
+          }
+        }
+      ],
+      "summary": {
+        "generated": {
+          "min": 61,
+          "median": 61,
+          "max": 61
+        },
+        "imageMutations": {
+          "min": 61,
+          "median": 61,
+          "max": 61
+        },
+        "submittedRgbaBytes": {
+          "min": 999424,
+          "median": 999424,
+          "max": 999424
+        },
+        "elapsedMs": {
+          "min": 973.6000000238419,
+          "median": 974.7000000476837,
+          "max": 974.8000000715256
+        },
+        "mutationCpuMs": {
+          "min": 4.799999475479126,
+          "median": 5.100000262260437,
+          "max": 6.000000238418579
+        }
+      }
+    },
+    "blend/multiply": {
+      "samples": [
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "blend",
+          "mode": "multiply",
+          "normal": [
+            192,
+            64,
+            64,
+            255
+          ],
+          "multiply": [
+            128,
+            64,
+            64,
+            255
+          ],
+          "blue": [
+            64,
+            64,
+            128,
+            255
+          ],
+          "expression": "global-state"
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "blend",
+          "mode": "multiply",
+          "normal": [
+            192,
+            64,
+            64,
+            255
+          ],
+          "multiply": [
+            128,
+            64,
+            64,
+            255
+          ],
+          "blue": [
+            64,
+            64,
+            128,
+            255
+          ],
+          "expression": "global-state"
+        },
+        {
+          "version": "6.22.0",
+          "capabilities": {
+            "resolver": true,
+            "sdfFill": true,
+            "layerBlend": true,
+            "globalState": true
+          },
+          "scenario": "blend",
+          "mode": "multiply",
+          "normal": [
+            192,
+            64,
+            64,
+            255
+          ],
+          "multiply": [
+            128,
+            64,
+            64,
+            255
+          ],
+          "blue": [
+            64,
+            64,
+            128,
+            255
+          ],
+          "expression": "global-state"
+        }
+      ],
+      "summary": {}
+    },
+    "polygons/historical-polygons": {
+      "samples": [
+        {
+          "baselineRef": "71e0789bb379a7bb6c2be7b2fc56fde509641e8e",
+          "importToIdleMs": 1122,
+          "heapBeforeBytes": 11744704,
+          "heapAfterBytes": 16934012,
+          "browserVersion": "160.0.8195.19",
+          "heapGrowthBytes": 5189308,
+          "geojsonSources": 64,
+          "polygonLayers": 384,
+          "meanFrameMs": 48.813333332538605
+        },
+        {
+          "baselineRef": "71e0789bb379a7bb6c2be7b2fc56fde509641e8e",
+          "importToIdleMs": 1061,
+          "heapBeforeBytes": 11473824,
+          "heapAfterBytes": 16904720,
+          "browserVersion": "160.0.8195.19",
+          "heapGrowthBytes": 5430896,
+          "geojsonSources": 64,
+          "polygonLayers": 384,
+          "meanFrameMs": 48.3
+        },
+        {
+          "baselineRef": "71e0789bb379a7bb6c2be7b2fc56fde509641e8e",
+          "importToIdleMs": 1063,
+          "heapBeforeBytes": 11442028,
+          "heapAfterBytes": 16898112,
+          "browserVersion": "160.0.8195.19",
+          "heapGrowthBytes": 5456084,
+          "geojsonSources": 64,
+          "polygonLayers": 384,
+          "meanFrameMs": 46.01333333253861
+        }
+      ],
+      "summary": {
+        "importToIdleMs": {
+          "min": 1061,
+          "median": 1063,
+          "max": 1122
+        },
+        "heapBeforeBytes": {
+          "min": 11442028,
+          "median": 11473824,
+          "max": 11744704
+        },
+        "heapAfterBytes": {
+          "min": 16898112,
+          "median": 16904720,
+          "max": 16934012
+        },
+        "heapGrowthBytes": {
+          "min": 5189308,
+          "median": 5430896,
+          "max": 5456084
+        },
+        "geojsonSources": {
+          "min": 64,
+          "median": 64,
+          "max": 64
+        },
+        "polygonLayers": {
+          "min": 384,
+          "median": 384,
+          "max": 384
+        },
+        "meanFrameMs": {
+          "min": 46.01333333253861,
+          "median": 48.3,
+          "max": 48.813333332538605
+        }
+      }
+    }
+  }
+}

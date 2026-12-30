@@ -1,3 +1,13 @@
+import { createPlaygroundMap } from "./map/create-map.js";
+import { createPatternRenderer } from "./map/pattern-renderer.js";
+import { createSharedPolygonStore, FEATURE_ID_PROPERTY } from "./map/shared-polygons.js";
+import { createStyleAdapter } from "./model/style-adapter.js";
+import { installPanelResizer } from "./ui/panel-resizer.js";
+import { installAccessibility, installPopover, preserveRenderedFocus, motionDuration } from "./ui/accessibility.js";
+import { createVectorImportController } from "./io/vector-import.js";
+import { installExportController } from "./io/export-controller.js";
+import { createPlaygroundHistory, SESSION_SNAPSHOT_VERSION } from "./state/history.js";
+
 (async () => {
 // UI controls for the browser bundle built in ../dist.
 
@@ -7,7 +17,7 @@ const {
   createSvgPatternDefinition, createSvgScatterTile,
   installFontPatternFill, createFontPatternDefinition, createFontPatternTile,
   scalePatternForZoom,
-  importGeoJsonPolygons, patternDefinitionId, PATTERN_METADATA_KEY,
+  patternDefinitionId, PATTERN_METADATA_KEY,
   parsePattern, parsePatternSet, patternFromLegacyDefinition, patternToLegacyDefinition,
   interpolateSequenceValue, parsePatternSequence,
   CANONICAL_PATTERN_METADATA_KEY, createPatternTile, installPatternTexture,
@@ -72,7 +82,7 @@ const sequencePatternTitle = $("sequenceControls").querySelector(".sequence-patt
 $("sequenceControls").prepend(sequencePatternTitle, $("sequencePresetRamps"));
 const toast = (msg) => {
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 1600);
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 5000);
 };
 
 let activeMotifFamily = "vegetation";
@@ -371,8 +381,11 @@ function createStyleTransferControl(label) {
   trigger.innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="8.5" height="8.5" rx="1.6"/><rect x="7" y="7" width="8.5" height="8.5" rx="1.6" fill="var(--surface)"/></svg>';
   const menu = document.createElement("div");
   menu.className = "style-transfer-menu";
+  menu.id = `style-actions-${++styleTransferCounter}`;
   menu.hidden = true;
   menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", `Style actions for ${label}`);
+  trigger.setAttribute("aria-haspopup", "menu");
   const copyButton = document.createElement("button");
   copyButton.type = "button";
   copyButton.textContent = "Copy style";
@@ -405,8 +418,10 @@ function createStyleTransferControl(label) {
   });
   menu.append(copyButton, pasteButton);
   control.append(trigger, menu);
+  installPopover(trigger, menu);
   return control;
 }
+let styleTransferCounter = 0;
 const DEFAULT_STYLE = currentStyle();
 const FEATURE_PRESETS = [
   { pattern: "grid", cartographicPreset: null, patColor: "#0b7f73", angle: 0, tile: 38, weight: 1.2, bg: { color: "#a8ddd2", opacity: 0.98 } },
@@ -653,172 +668,10 @@ function resolveSvgFillSample(svgFill = state.svgFill, color = state.patColor) {
     color,
   );
 }
-// Map and optional context layers.
-// Hardtwald, just north of Karlsruhe. This is only the anchor for Sample 1;
-// subsequent samples follow the regular left-to-right grid below.
-const SAMPLE_CENTER = [8.425, 49.066];
-// OSM Liberty (OpenFreeMap, a free/no-key vector basemap) is the default
-// basemap. Its sources/layers/sprite/glyphs are merged directly into this
-// style rather than swapped in later with `setStyle`, so switching
-// basemaps stays an instant layer-visibility toggle with no flash and
-// never needs the sample polygon layers to be re-added afterwards. Its own
-// flat "background" layer is dropped since our own "bg" layer already
-// covers that. None of our own layers use text or icons, so adopting its
-// glyphs/sprite globally is safe. Falls back to no Liberty layers (the
-// "Neutral" basemap) if the fetch fails, e.g. offline.
-const libertyStyle = await fetch("https://tiles.openfreemap.org/styles/liberty")
-  .then((response) => (response.ok ? response.json() : null))
-  .catch(() => null);
-const libertyIsDefault = Boolean(libertyStyle);
-const libertyLayers = (libertyStyle?.layers ?? [])
-  .filter((layer) => layer.type !== "background")
-  .map((layer) => ({
-    ...layer,
-    // Set the correct initial visibility directly in the style instead of
-    // calling map.setLayoutProperty() right after construction: the style
-    // hasn't finished loading yet at that point, and MapLibre throws
-    // ("Style is not done loading") for any mutation before it has,
-    // aborting the rest of this script.
-    layout: { ...layer.layout, visibility: libertyIsDefault ? "visible" : "none" },
-  }));
-const libertyWaterLayer = libertyLayers.find((layer) => layer.id === "water");
-const libertyWaterColor = libertyWaterLayer?.paint?.["fill-color"];
-const basemapStyle = {
-  version: 8,
-  glyphs: libertyStyle?.glyphs ?? "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
-  ...(libertyStyle?.sprite ? { sprite: libertyStyle.sprite } : {}),
-  sources: {
-    ...(libertyStyle?.sources ?? {}),
-    streets: {
-      type: "raster",
-      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-      tileSize: 256,
-      attribution: "© OpenStreetMap contributors",
-    },
-    positron: {
-      // CARTO's free anonymous raster endpoint now requires an API key,
-      // so this uses Esri's equivalent free, no-key light basemap instead.
-      type: "raster",
-      tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
-      tileSize: 256,
-      attribution: "Tiles © Esri",
-    },
-    bright: {
-      type: "raster",
-      tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"],
-      tileSize: 256,
-      attribution: "Tiles © Esri",
-    },
-    aerial: {
-      type: "raster",
-      tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
-      tileSize: 256,
-      attribution: "Tiles © Esri",
-    },
-  },
-  layers: [
-    { id: "bg", type: "background", paint: { "background-color": libertyIsDefault ? "#d8dfdc" : "#e9eeec" } },
-    ...libertyLayers,
-    { id: "basemap-streets", type: "raster", source: "streets", layout: { visibility: "none" }, paint: { "raster-saturation": -0.35, "raster-opacity": 0.82 } },
-    { id: "basemap-positron", type: "raster", source: "positron", layout: { visibility: "none" } },
-    { id: "basemap-bright", type: "raster", source: "bright", layout: { visibility: "none" } },
-    { id: "basemap-aerial", type: "raster", source: "aerial", layout: { visibility: "none" }, paint: { "raster-saturation": -0.25, "raster-brightness-max": 0.82 } },
-  ],
-};
-const map = new maplibregl.Map({
-  container: "map",
-  style: clone(basemapStyle),
-  center: SAMPLE_CENTER, zoom: 12,
-  attributionControl: false,
-});
-map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
-const attributionControl = new maplibregl.AttributionControl({ compact: true });
-map.addControl(attributionControl, "bottom-right");
-
-function collapseMapAttribution() {
-  const attribution = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
-  attribution?.classList.remove("maplibregl-compact-show");
-  attribution?.removeAttribute("open");
-}
-
-collapseMapAttribution();
-map.once("load", collapseMapAttribution);
-
-// Resizable desktop style panel. The chosen width is local UI state, so it
-// is remembered independently from the exported pattern configuration.
-const PANEL_WIDTH_KEY = "stipple:panel-width:v2";
-const PANEL_WIDTH_DEFAULT = 360;
-const PANEL_WIDTH_MIN = 280;
-const PANEL_WIDTH_MAX = 720;
-const MAP_WIDTH_MIN = 280;
-const workspace = document.querySelector(".workspace");
-const panelResizer = $("panelResizer");
-let panelWidth = PANEL_WIDTH_DEFAULT;
-let resizeFrame = 0;
-
-function maximumPanelWidth() {
-  const workspaceWidth = workspace.getBoundingClientRect().width;
-  const railWidth = window.innerWidth <= 760 ? 40 : 48;
-  return Math.max(
-    PANEL_WIDTH_MIN,
-    Math.min(PANEL_WIDTH_MAX, workspaceWidth - railWidth - MAP_WIDTH_MIN),
-  );
-}
-
-function setPanelWidth(value, persist = false) {
-  panelWidth = Math.round(Math.max(PANEL_WIDTH_MIN, Math.min(maximumPanelWidth(), value)));
-  workspace.style.setProperty("--panel-width", `${panelWidth}px`);
-  panelResizer.setAttribute("aria-valuenow", String(panelWidth));
-  panelResizer.setAttribute("aria-valuetext", `${panelWidth} pixels`);
-  if (persist) {
-    try { localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)); } catch { /* private mode */ }
-  }
-  cancelAnimationFrame(resizeFrame);
-  resizeFrame = requestAnimationFrame(() => map.resize());
-}
-
-try {
-  const savedPanelWidth = Number(localStorage.getItem(PANEL_WIDTH_KEY));
-  if (Number.isFinite(savedPanelWidth) && savedPanelWidth > 0) panelWidth = savedPanelWidth;
-} catch { /* private mode */ }
-setPanelWidth(panelWidth);
-
-panelResizer.addEventListener("pointerdown", (event) => {
-  if (window.innerWidth <= 760 || event.button !== 0) return;
-  event.preventDefault();
-  panelResizer.setPointerCapture(event.pointerId);
-  document.body.classList.add("is-resizing-panel");
-});
-panelResizer.addEventListener("pointermove", (event) => {
-  if (!panelResizer.hasPointerCapture(event.pointerId)) return;
-  const workspaceRight = workspace.getBoundingClientRect().right;
-  setPanelWidth(workspaceRight - event.clientX);
-});
-function finishPanelResize(event) {
-  if (!panelResizer.hasPointerCapture(event.pointerId)) return;
-  panelResizer.releasePointerCapture(event.pointerId);
-  document.body.classList.remove("is-resizing-panel");
-  setPanelWidth(panelWidth, true);
-}
-panelResizer.addEventListener("pointerup", finishPanelResize);
-panelResizer.addEventListener("pointercancel", finishPanelResize);
-panelResizer.addEventListener("dblclick", () => setPanelWidth(PANEL_WIDTH_DEFAULT, true));
-panelResizer.addEventListener("keydown", (event) => {
-  const step = event.shiftKey ? 40 : 10;
-  let next = panelWidth;
-  if (event.key === "ArrowLeft") next += step;
-  else if (event.key === "ArrowRight") next -= step;
-  else if (event.key === "Home") next = PANEL_WIDTH_MIN;
-  else if (event.key === "End") next = maximumPanelWidth();
-  else if (event.key === "Enter") next = PANEL_WIDTH_DEFAULT;
-  else return;
-  event.preventDefault();
-  setPanelWidth(next, true);
-});
-window.addEventListener("resize", () => {
-  if (window.innerWidth > 760) setPanelWidth(panelWidth);
-  else map.resize();
-});
+const { map, SAMPLE_CENTER, libertyIsDefault, libertyLayers, libertyWaterColor, basemapStyle } =
+  await createPlaygroundMap({ maplibregl, clone });
+const polygonLayers = createSharedPolygonStore(map);
+installPanelResizer({ map, $ });
 
 // Tile preview canvas in the panel (2x2 tiled to show seams). Rendered at
 // the display's actual physical resolution (CSS size * devicePixelRatio,
@@ -1032,6 +885,7 @@ async function renderCuratedPatternPreviews() {
 function renderDesignLegend() {
   const legend = $("designLegend");
   const items = $("designLegendItems");
+  const restoreFocus = preserveRenderedFocus(items);
   const actions = $("designLegendActions");
   const actionsLabel = $("designLegendActionsLabel");
   const removeButton = $("designLegendRemove");
@@ -1083,9 +937,11 @@ function renderDesignLegend() {
     if (main instanceof HTMLButtonElement) {
       main.type = "button";
       main.setAttribute("aria-label", `Edit ${label}`);
+      main.setAttribute("aria-pressed", String(active));
     }
     const canvas = document.createElement("canvas");
     canvas.className = "design-legend-swatch";
+    canvas.setAttribute("aria-hidden", "true");
     // Match the canvas bitmap ratio to its CSS box. Otherwise the browser
     // stretches the rendered texture and turns circles into ovals.
     canvas.width = designContext === "sequence" ? 116 : 64;
@@ -1103,6 +959,7 @@ function renderDesignLegend() {
     renderStyleSwatch(canvas, FEATURE_STYLES[id] || DEFAULT_STYLE, id, label)
       .catch(() => undefined);
   });
+  restoreFocus();
   const featureCount = featureIds.length;
   if (designContext === "pattern") {
     actionsLabel.textContent = "Single pattern";
@@ -1150,757 +1007,95 @@ function renderDesignLegend() {
   }
 }
 
-function withOpacity(hex, a) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
-
-const geomImageId = () => `${state.layer.source}__pat_img`;
-const fontImageId = (id = state.layer.source) => `${id}__font_img`;
-const svgImageId = (id = state.layer.source) => `${id}__svg_img`;
-const ids = () => ({
-  src: state.layer.source,
-  bg: `${state.layer.source}__bg`,
-  pat: `${state.layer.source}__pat`,
-  line: `${state.layer.source}__line`,
+const {
+  withOpacity,
+  geomImageId,
+  fontImageId,
+  svgImageId,
+  ids,
+  geometricPixelRatio,
+  geometricWeight,
+  createGeometricDefinition,
+  automaticGeometricZoomStops,
+  geometricZoomStops,
+  createGeometricZoomVariants,
+  liveGeometricZoomVariants,
+  installGeometricDefinition,
+  syncGeomTexture,
+  syncCanonicalTextureForFeature,
+  liveCanonicalZoomVariants,
+  fontPatternOptions,
+  syncFontTextureForFeature,
+  syncFontFill,
+  svgMetrics,
+  effectiveSvgTexture,
+  syncSvgTextureForFeature,
+  liveSvgZoomVariants,
+  syncSvgGroundScaleForFeature,
+  syncSvgTexture,
+  svgIconScatterIds,
+  syncSvgIconScatterForFeature,
+  syncSvgIconScatter,
+  removeSvgIconScatter,
+  syncSvgFill,
+  rebuildPolygonLayers,
+  rebuildLayers,
+  repaint,
+  createSvgDefinition,
+  effectiveFontFill,
+  createFontDefinition,
+  createFontZoomVariants,
+  liveFontZoomVariants,
+  createSvgZoomVariants,
+  zoomPatternExpression,
+} = createPatternRenderer({
+  state,
+  PLAYGROUND_STIPPLE_COUNT,
+  patternDefinitionId,
+  syncPatternTexture,
+  map,
+  currentStyle,
+  rememberActiveStyle,
+  installPatternTexture,
+  canonicalPresetPattern: (...args) => canonicalPresetPattern(...args),
+  clone,
+  installFontPatternFill,
+  scalePatternForZoom,
+  SVG_GROUND_SCALE_MAX,
+  resolveSvgFillSample,
+  toast,
+  installSvgPatternFill,
+  installSvgIconScatter,
+  removePatternLayers,
+  showSelection,
+  createSvgPatternDefinition,
+  FONT_GROUND_SCALE_MAX,
+  createFontPatternDefinition,
+  getFeatures: () => FEATURES, getFeatureMeta: () => FEATURE_META,
+  SVG_PATTERN_METRICS,
+  polygonLayers,
 });
 
-function geometricPixelRatio(style) {
-  return style.geometricScale.pixelRatio === "1x" ? 1 : undefined;
-}
-
-function geometricWeight(style, size = style.tile) {
-  if (style.geometricScale.mode !== "map") return style.weight;
-  const scaled = style.weight * (size / style.tile);
-  const readabilityFloor = style.pattern === "stipple" ? 1 : 0.5;
-  const readableMinimum = Math.min(style.weight, readabilityFloor);
-  return Math.max(readableMinimum, scaled);
-}
-
-function createGeometricDefinition(style, size = style.tile) {
-  const pixelRatio = geometricPixelRatio(style);
-  // Stipple variants share one normalized point set in both scale modes.
-  // Keeping the count fixed means switching to ground scale does not change
-  // the texture at the reference zoom; only its behaviour across zooms does.
-  const stippleCount = style.pattern === "stipple"
-    ? PLAYGROUND_STIPPLE_COUNT
-    : undefined;
-  return {
-    kind: "geometric",
-    pattern: style.pattern,
-    size,
-    color: style.patColor,
-    weight: geometricWeight(style, size),
-    angle: style.angle,
-    ...(pixelRatio === undefined ? {} : { pixelRatio }),
-    ...(stippleCount === undefined ? {} : { stippleCount }),
-  };
-}
-
-function automaticGeometricZoomStops(style) {
-  // Eight pixels is the smallest tile that can still reproduce the same
-  // normalized point/line geometry cleanly at 1x. Above the reference zoom,
-  // keep exact powers of two for as long as the image atlas remains cheap.
-  const minimumTile = Math.min(style.tile, 8);
-  const maximumTile = 256;
-  const firstZoom = Math.max(
-    0,
-    Math.floor(style.geometricScale.referenceZoom + Math.log2(minimumTile / style.tile)),
-  );
-  const lastZoom = Math.min(
-    22,
-    Math.max(
-      firstZoom,
-      Math.ceil(style.geometricScale.referenceZoom + Math.log2(maximumTile / style.tile)),
-    ),
-  );
-  const stops = [];
-  for (let zoom = firstZoom; zoom <= lastZoom; zoom++) {
-    stops.push({
-      zoom,
-      tile: Math.max(
-        minimumTile,
-        Math.min(maximumTile, style.tile * 2 ** (zoom - style.geometricScale.referenceZoom)),
-      ),
-    });
-  }
-  return stops;
-}
-
-function geometricZoomStops(style) {
-  return automaticGeometricZoomStops(style);
-}
-
-function createGeometricZoomVariants(style) {
-  return geometricZoomStops(style).map((stop) => {
-    const definition = createGeometricDefinition(style, stop.tile);
-    return {
-      zoom: stop.zoom,
-      imageId: patternDefinitionId(definition),
-      definition,
-    };
-  });
-}
-
-function liveGeometricZoomVariants(style, id) {
-  return createGeometricZoomVariants(style).map((variant) => ({
-    ...variant,
-    imageId: `${id}__pat_img_z${variant.zoom}`,
-  }));
-}
-
-function installGeometricDefinition(imageId, definition) {
-  syncPatternTexture(map, {
-    imageId,
-    pattern: definition.pattern,
-    size: definition.size,
-    color: definition.color,
-    weight: definition.weight,
-    angle: definition.angle,
-    pixelRatio: definition.pixelRatio,
-    stippleCount: definition.stippleCount,
-    stippleLayout: definition.stippleLayout,
-  });
-}
-
-function syncGeomTexture() {
-  if (!state.layer || (state.pattern === "solid" && !state.cartographicPreset) || state.fontFill.on || state.svgFill.on) return;
-  const style = currentStyle();
-  const layerId = `${state.layer.source}__pat`;
-  if (style.cartographicPreset) {
-    syncCanonicalTextureForFeature(state.layer.source, style);
-    rememberActiveStyle();
-    return;
-  }
-  if (style.geometricScale.mode === "map") {
-    const variants = liveGeometricZoomVariants(style, state.layer.source);
-    variants.forEach(({ imageId, definition }) => installGeometricDefinition(imageId, definition));
-    if (map.getLayer(layerId)) {
-      map.setPaintProperty(layerId, "fill-pattern", zoomPatternExpression(variants));
-    }
-  } else {
-    installGeometricDefinition(geomImageId(), createGeometricDefinition(style));
-    if (map.getLayer(layerId)) {
-      map.setPaintProperty(layerId, "fill-pattern", geomImageId());
-    }
-  }
-  rememberActiveStyle();
-}
-
-async function syncCanonicalTextureForFeature(id, style) {
-  const variants = style.geometricScale.mode === "map"
-    ? liveCanonicalZoomVariants(style, id)
-    : [];
-  const imageId = `${id}__pat_img`;
-  if (variants.length) {
-    await Promise.all(variants.map((variant) => installPatternTexture(map, {
-      imageId: variant.imageId,
-      pattern: variant.pattern,
-    })));
-  } else {
-    const pattern = canonicalPresetPattern(id, FEATURE_META[id]?.label || id, style);
-    await installPatternTexture(map, { imageId, pattern });
-  }
-  const layerId = `${id}__pat`;
-  if (map.getLayer(layerId)) {
-    map.setPaintProperty(
-      layerId,
-      "fill-pattern",
-      variants.length ? zoomPatternExpression(variants) : imageId,
-    );
-    map.setPaintProperty(layerId, "fill-opacity", style.patOpacity);
-  }
-}
-
-function liveCanonicalZoomVariants(style, id) {
-  return geometricZoomStops(style).map(({ zoom, tile }) => {
-    const scaledStyle = clone(style);
-    scaledStyle.tile = tile;
-    scaledStyle.weight = geometricWeight(style, tile);
-    return {
-      zoom,
-      imageId: `${id}__pat_img_z${zoom}`,
-      pattern: canonicalPresetPattern(id, FEATURE_META[id]?.label || id, scaledStyle),
-    };
-  });
-}
-
-function fontPatternOptions(id, style, imageId = fontImageId(id), fontFill = style.fontFill) {
-  return {
-    imageId,
-    ...fontFill,
-    color: style.patColor,
-  };
-}
-
-async function syncFontTextureForFeature(id, style) {
-  const mapScale = style.fontFill.scaleMode === "map";
-  const variants = mapScale ? liveFontZoomVariants(style, id) : [];
-  if (mapScale) {
-    await Promise.all(variants.map(({ imageId, definition }) => {
-      const { kind: _kind, ...fontFill } = definition;
-      return installFontPatternFill(map, fontPatternOptions(id, style, imageId, fontFill));
-    }));
-  } else {
-    await installFontPatternFill(map, fontPatternOptions(id, style));
-  }
-  const layerId = `${id}__pat`;
-  if (map.getLayer(layerId)) {
-    map.setPaintProperty(
-      layerId,
-      "fill-pattern",
-      mapScale ? zoomPatternExpression(variants) : fontImageId(id),
-    );
-    map.setPaintProperty(layerId, "fill-opacity", style.patOpacity);
-  }
-}
-
-let fontFillSyncTimer = 0;
-function syncFontFill() {
-  clearTimeout(fontFillSyncTimer);
-  fontFillSyncTimer = setTimeout(async () => {
-    if (!state.layer || !state.fontFill.on) return;
-    await syncFontTextureForFeature(state.layer.source, currentStyle());
-    rememberActiveStyle();
-  }, 40);
-}
-
-function svgMetrics(svgFill) {
-  return SVG_PATTERN_METRICS[svgFill.sample] || {
-    opticalScale: 1,
-    minReadableSize: 12,
-  };
-}
-
-function effectiveSvgTexture(style, id, zoom = map.getZoom()) {
-  const metrics = svgMetrics(style.svgFill);
-  return scalePatternForZoom({
-    mode: style.svgFill.scaleMode,
-    zoom,
-    referenceZoom: style.svgFill.referenceZoom,
-    visualSize: style.svgFill.visualSize,
-    spacing: style.svgFill.spacing,
-    opticalScale: metrics.opticalScale,
-    minReadableSize: metrics.minReadableSize,
-    maxVisualSize: Math.max(style.svgFill.visualSize, SVG_GROUND_SCALE_MAX),
-    maxSpacingAtReadableFloorRatio: 2,
-  });
-}
-
-async function syncSvgTextureForFeature(id, style) {
-  const svg = resolveSvgFillSample(style.svgFill, style.patColor);
-  if (!svg) return toast("Paste a custom SVG first");
-  const effective = effectiveSvgTexture(style, id);
-  const options = {
-    imageId: svgImageId(id), svg,
-    stampSize: effective.stampSize,
-    density: effective.density,
-    distribution: style.svgFill.distribution,
-    minSpacing: style.svgFill.minSpacing * effective.scale,
-    positionJitter: style.svgFill.positionJitter,
-    rotationJitterDeg: style.svgFill.rotationJitterDeg,
-    scaleJitter: style.svgFill.scaleJitter,
-    seed: style.svgFill.seed,
-  };
-  // Screen-sized clipped fills keep one stable image for the lifetime of the
-  // layer, just like font and geometric fills.
-  await installSvgPatternFill(map, options);
-  const layerId = `${id}__pat`;
-  if (map.getLayer(layerId)) {
-    map.setPaintProperty(layerId, "fill-opacity", style.patOpacity);
-  }
-}
-
-function liveSvgZoomVariants(style, id) {
-  return createSvgZoomVariants(style).map((variant) => ({
-    ...variant,
-    // Keep a bounded set of image names in the live workshop. Definitions
-    // change while sliders move, so content-addressed ids would otherwise
-    // leave every intermediate texture in MapLibre's image atlas.
-    imageId: `${svgImageId(id)}_z${variant.zoom}`,
-  }));
-}
-
-async function syncSvgGroundScaleForFeature(id, style) {
-  const variants = liveSvgZoomVariants(style, id);
-  // MapLibre cross-fades pattern images around integer zooms. Preloading the
-  // neighbouring sizes lets ground-scaled motifs grow continuously instead
-  // of replacing one raster abruptly after moveend.
-  await Promise.all(variants.map(({ imageId, definition }) => {
-    const { kind: _kind, ...options } = definition;
-    return installSvgPatternFill(map, { imageId, ...options });
-  }));
-  const layerId = `${id}__pat`;
-  if (map.getLayer(layerId)) {
-    map.setPaintProperty(layerId, "fill-pattern", zoomPatternExpression(variants));
-    map.setPaintProperty(layerId, "fill-opacity", style.patOpacity);
-  }
-  rememberActiveStyle();
-}
-
-async function syncSvgTexture() {
-  if (!state.layer) return;
-  await syncSvgTextureForFeature(state.layer.source, currentStyle());
-  rememberActiveStyle();
-}
-
-// Optional symbol placement for users who prefer complete motifs at edges.
-const svgIconScatterIds = (id = state.layer.source, svgFill = state.svgFill) => ({
-  source: `${id}__svgscatter`,
-  layer: `${id}__svgscatter_layer`,
-  icon: `${id}__svg_icon_${svgFill.sample}`,
+const {
+  canonicalScaleForStyle,
+  canonicalPresetPattern,
+  styleToCanonicalPattern,
+  cartographicPresetForFill,
+  legacyStyleFromCanonicalPattern,
+  legacySequenceValue,
+} = createStyleAdapter({
+  CARTOGRAPHIC_PRESETS,
+  parsePattern,
+  createFontDefinition,
+  createSvgDefinition,
+  effectiveSvgTexture,
+  createGeometricDefinition,
+  patternFromLegacyDefinition,
+  clone,
+  DEFAULT_STYLE,
+  patternToLegacyDefinition,
+  svgMetrics,
 });
-
-async function syncSvgIconScatterForFeature(id, style) {
-  const svg = resolveSvgFillSample(style.svgFill, style.patColor);
-  if (!svg) return toast("Paste a custom SVG first");
-  const { source, layer, icon } = svgIconScatterIds(id, style.svgFill);
-  const polygon = FEATURES[id].features[0].geometry;
-  const effective = effectiveSvgTexture(style, id);
-  await installSvgIconScatter(map, {
-    sourceId: source, layerId: layer, iconId: icon, polygon, svg,
-    size: effective.stampSize,
-    density: effective.density,
-    seed: style.svgFill.seed,
-    distribution: style.svgFill.distribution,
-    minSpacing: style.svgFill.minSpacing * effective.scale,
-    positionJitter: style.svgFill.positionJitter,
-    rotationJitterDeg: style.svgFill.rotationJitterDeg,
-    scaleJitter: style.svgFill.scaleJitter,
-    opacity: style.patOpacity,
-    scaleMode: style.svgFill.scaleMode,
-    edgeClearance: true,
-  });
-}
-
-let svgScatterSyncPending = false;
-let svgScatterSyncPromise = null;
-function syncSvgIconScatter() {
-  svgScatterSyncPending = true;
-  if (svgScatterSyncPromise) return svgScatterSyncPromise;
-  svgScatterSyncPromise = (async () => {
-    try {
-      while (svgScatterSyncPending) {
-        svgScatterSyncPending = false;
-        if (!state.layer) continue;
-        await syncSvgIconScatterForFeature(state.layer.source, currentStyle());
-        rememberActiveStyle();
-      }
-    } finally {
-      svgScatterSyncPromise = null;
-    }
-  })();
-  return svgScatterSyncPromise;
-}
-
-function removeSvgIconScatter() {
-  if (!state.layer) return;
-  const { source, layer } = svgIconScatterIds();
-  if (map.getLayer(layer)) map.removeLayer(layer);
-  if (map.getSource(source)) map.removeSource(source);
-}
-
-let svgFillSyncTimer = 0;
-function syncSvgFill() {
-  clearTimeout(svgFillSyncTimer);
-  svgFillSyncTimer = setTimeout(() => {
-    if (state.svgFill.noCut) syncSvgIconScatter();
-    else if (state.svgFill.scaleMode === "map" && state.layer) {
-      syncSvgGroundScaleForFeature(state.layer.source, currentStyle());
-    } else syncSvgTexture();
-  }, 40);
-}
-
-// Style layers for the selected polygon.
-function rebuildPolygonLayers(id) {
-  const bg = `${id}__bg`, pat = `${id}__pat`, line = `${id}__line`;
-
-  if (state.bg.on) {
-    map.addLayer({ id: bg, type: "fill", source: id, paint: { "fill-color": state.bg.color, "fill-opacity": state.bg.opacity } });
-  }
-
-  if (state.fontFill.on) {
-    const style = currentStyle();
-    const variants = style.fontFill.scaleMode === "map"
-      ? liveFontZoomVariants(style, id)
-      : [];
-    syncFontTextureForFeature(id, style);
-    map.addLayer({
-      id: pat,
-      type: "fill",
-      source: id,
-      paint: {
-        "fill-pattern": variants.length
-          ? zoomPatternExpression(variants)
-          : fontImageId(id),
-        "fill-opacity": state.patOpacity,
-      },
-    });
-  } else if (state.svgFill.on && state.svgFill.noCut) {
-    syncSvgIconScatterForFeature(id, currentStyle());
-  } else if (state.svgFill.on && state.svgFill.scaleMode === "map") {
-    const style = currentStyle();
-    const variants = liveSvgZoomVariants(style, id);
-    syncSvgGroundScaleForFeature(id, style);
-    map.addLayer({
-      id: pat,
-      type: "fill",
-      source: id,
-      paint: {
-        "fill-pattern": zoomPatternExpression(variants),
-        "fill-opacity": state.patOpacity,
-      },
-    });
-  } else if (state.svgFill.on) {
-    syncSvgTextureForFeature(id, currentStyle());
-    map.addLayer({
-      id: pat,
-      type: "fill",
-      source: id,
-      paint: { "fill-pattern": svgImageId(id), "fill-opacity": state.patOpacity },
-    });
-  } else if (state.cartographicPreset) {
-    const style = currentStyle();
-    const variants = style.geometricScale.mode === "map"
-      ? liveCanonicalZoomVariants(style, id)
-      : [];
-    syncCanonicalTextureForFeature(id, style);
-    map.addLayer({
-      id: pat,
-      type: "fill",
-      source: id,
-      paint: {
-        "fill-pattern": variants.length ? zoomPatternExpression(variants) : geomImageId(),
-        "fill-opacity": state.patOpacity,
-      },
-    });
-  } else if (state.pattern === "solid") {
-    map.addLayer({ id: pat, type: "fill", source: id, paint: { "fill-color": state.patColor, "fill-opacity": state.patOpacity } });
-  } else if (state.geometricScale.mode === "map") {
-    const style = currentStyle();
-    const variants = liveGeometricZoomVariants(style, id);
-    variants.forEach(({ imageId, definition }) => installGeometricDefinition(imageId, definition));
-    map.addLayer({
-      id: pat,
-      type: "fill",
-      source: id,
-      paint: {
-        "fill-pattern": zoomPatternExpression(variants),
-        "fill-opacity": state.patOpacity,
-      },
-    });
-  } else {
-    syncGeomTexture();
-    map.addLayer({ id: pat, type: "fill", source: id, paint: { "fill-pattern": geomImageId(), "fill-opacity": state.patOpacity } });
-  }
-
-  if (state.outline.on) {
-    map.addLayer({
-      id: line, type: "line", source: id,
-      paint: { "line-color": state.outline.color, "line-width": state.outline.width, ...(state.outline.dash.length ? { "line-dasharray": state.outline.dash } : {}) },
-    });
-  }
-}
-
-// Rebuild the style layers of the selected test feature.
-function rebuildLayers() {
-  if (!state.layer) return;
-  const id = state.layer.source;
-  removePatternLayers(id);
-  rebuildPolygonLayers(id);
-  rememberActiveStyle();
-  showSelection(id);
-}
-
-// Lightweight paint updates for sliders (no layer rebuild).
-function repaint() {
-  if (!state.layer) return;
-  const { bg, pat, line } = ids();
-  if (map.getLayer(pat)) {
-    map.setPaintProperty(pat, "fill-opacity", state.patOpacity);
-    if (!state.fontFill.on && !state.svgFill.on && !state.cartographicPreset && state.pattern === "solid") {
-      map.setPaintProperty(pat, "fill-color", state.patColor);
-    }
-  }
-  if (map.getLayer(bg)) {
-    map.setPaintProperty(bg, "fill-color", state.bg.color);
-    map.setPaintProperty(bg, "fill-opacity", state.bg.opacity);
-  }
-  if (map.getLayer(line)) {
-    map.setPaintProperty(line, "line-color", state.outline.color);
-    map.setPaintProperty(line, "line-width", state.outline.width);
-  }
-  const scatterLayer = `${state.layer.source}__svgscatter_layer`;
-  if (map.getLayer(scatterLayer)) {
-    map.setPaintProperty(scatterLayer, "icon-opacity", state.patOpacity);
-  }
-  rememberActiveStyle();
-}
-
-function createSvgDefinition(style, effective) {
-  const svg = resolveSvgFillSample(style.svgFill, style.patColor);
-  return createSvgPatternDefinition({
-    svg: svg || "<!-- paste a custom SVG in the panel first -->",
-    stampSize: effective.stampSize,
-    density: effective.density,
-    distribution: style.svgFill.distribution,
-    minSpacing: style.svgFill.minSpacing * effective.scale,
-    positionJitter: style.svgFill.positionJitter,
-    rotationJitterDeg: style.svgFill.rotationJitterDeg,
-    scaleJitter: style.svgFill.scaleJitter,
-    seed: style.svgFill.seed,
-  });
-}
-
-function effectiveFontFill(style, zoom = map.getZoom()) {
-  const source = style.fontFill;
-  const maximumFontSize = Math.max(source.fontSize, FONT_GROUND_SCALE_MAX);
-  const effective = scalePatternForZoom({
-    mode: source.scaleMode,
-    zoom,
-    referenceZoom: source.referenceZoom,
-    visualSize: source.fontSize,
-    spacing: source.fontSize + Math.max(source.horizontalSpacing, source.verticalSpacing),
-    minReadableSize: 8,
-    maxVisualSize: maximumFontSize,
-  });
-  const atReadableFloor = effective.rawVisualSize <= effective.visualSize;
-  const gapLimit = effective.visualSize * 0.2;
-  const scaled = (value) => value * effective.scale;
-  return {
-    ...source,
-    fontSize: effective.visualSize,
-    letterSpacing: scaled(source.letterSpacing),
-    horizontalSpacing: atReadableFloor
-      ? Math.min(scaled(source.horizontalSpacing), gapLimit)
-      : scaled(source.horizontalSpacing),
-    verticalSpacing: atReadableFloor
-      ? Math.min(scaled(source.verticalSpacing), gapLimit)
-      : scaled(source.verticalSpacing),
-  };
-}
-
-function createFontDefinition(style, fontFill = style.fontFill) {
-  return createFontPatternDefinition({
-    ...fontFill,
-    color: style.patColor,
-  });
-}
-
-function createFontZoomVariants(style) {
-  const source = style.fontFill;
-  const minimumFontSize = Math.min(source.fontSize, 8);
-  const maximumFontSize = Math.max(source.fontSize, FONT_GROUND_SCALE_MAX);
-  const firstZoom = Math.max(
-    0,
-    Math.floor(source.referenceZoom + Math.log2(minimumFontSize / source.fontSize)),
-  );
-  const lastZoom = Math.min(
-    22,
-    Math.max(
-      firstZoom,
-      Math.ceil(source.referenceZoom + Math.log2(maximumFontSize / source.fontSize)),
-    ),
-  );
-  const variants = [];
-  for (let zoom = firstZoom; zoom <= lastZoom; zoom++) {
-    const definition = createFontDefinition(style, effectiveFontFill(style, zoom));
-    variants.push({
-      zoom,
-      imageId: patternDefinitionId(definition),
-      definition,
-    });
-  }
-  return variants;
-}
-
-function liveFontZoomVariants(style, id) {
-  return createFontZoomVariants(style).map((variant) => ({
-    ...variant,
-    imageId: `${fontImageId(id)}_z${variant.zoom}`,
-  }));
-}
-
-function createSvgZoomVariants(style) {
-  const metrics = svgMetrics(style.svgFill);
-  const maximumVisualSize = Math.max(style.svgFill.visualSize, SVG_GROUND_SCALE_MAX);
-  const minimumVisualSize = Math.min(
-    style.svgFill.visualSize,
-    metrics.minReadableSize,
-  );
-  const firstZoom = Math.max(
-    0,
-    Math.floor(
-      style.svgFill.referenceZoom +
-      Math.log2(minimumVisualSize / style.svgFill.visualSize),
-    ),
-  );
-  const lastZoom = Math.min(
-    22,
-    Math.max(
-      firstZoom,
-      Math.ceil(
-        style.svgFill.referenceZoom +
-        Math.log2(maximumVisualSize / style.svgFill.visualSize),
-      ),
-    ),
-  );
-  const variants = [];
-  for (let zoom = firstZoom; zoom <= lastZoom; zoom++) {
-    const effective = scalePatternForZoom({
-      mode: "map",
-      zoom,
-      referenceZoom: style.svgFill.referenceZoom,
-      visualSize: style.svgFill.visualSize,
-      spacing: style.svgFill.spacing,
-      opticalScale: metrics.opticalScale,
-      minReadableSize: metrics.minReadableSize,
-      maxVisualSize: maximumVisualSize,
-      maxSpacingAtReadableFloorRatio: 2,
-    });
-    const definition = createSvgDefinition(style, effective);
-    variants.push({
-      zoom,
-      imageId: patternDefinitionId(definition),
-      definition,
-    });
-  }
-  return variants;
-}
-
-function zoomPatternExpression(variants) {
-  return [
-    "step",
-    ["zoom"],
-    variants[0].imageId,
-    ...variants.slice(1).flatMap((variant) => [variant.zoom, variant.imageId]),
-  ];
-}
-
-function canonicalScaleForStyle(style) {
-  if (style.fontFill.on) {
-    return style.fontFill.scaleMode === "map"
-      ? { mode: "map", referenceZoom: style.fontFill.referenceZoom }
-      : { mode: "screen" };
-  }
-  if (style.svgFill.on) {
-    return style.svgFill.scaleMode === "map"
-      ? { mode: "map", referenceZoom: style.svgFill.referenceZoom }
-      : { mode: "screen" };
-  }
-  return style.geometricScale.mode === "map"
-    ? { mode: "map", referenceZoom: style.geometricScale.referenceZoom }
-    : { mode: "screen" };
-}
-
-function canonicalPresetPattern(id, label, style) {
-  const preset = CARTOGRAPHIC_PRESETS[style.cartographicPreset];
-  if (!preset) throw new TypeError(`Unknown cartographic preset: ${style.cartographicPreset}`);
-  const spacing = Math.max(2, style.tile * (preset.spacingRatio ?? 0.5));
-  let fill;
-  if (preset.family === "glyph") {
-    fill = {
-      family: "glyph",
-      glyph: preset.glyph,
-      color: style.patColor,
-      size: Math.max(1, style.weight * 2.4),
-      rotation: preset.glyph === "diamond" ? 0 : style.angle,
-      opacity: 1,
-      placement: {
-        kind: "lattice",
-        tileSize: style.tile,
-        spacing: { mode: "explicit", horizontal: spacing, vertical: spacing },
-        rowOffset: preset.rowOffset ?? 0,
-        columnOffset: preset.columnOffset ?? 0,
-        gridAngle: 0,
-        positionJitter: 0,
-        rotationJitter: 0,
-        scaleJitter: 0,
-        seed: 1,
-      },
-    };
-  } else {
-    fill = {
-      family: "line",
-      shape: preset.shape,
-      color: style.patColor,
-      angle: style.angle,
-      spacing,
-      strokeWidth: style.weight,
-      opacity: 1,
-      ...(preset.shape === "dashed"
-        ? preset.dashStyle === "dotted"
-          ? { dash: { length: Math.max(1, style.weight), gap: Math.max(3, spacing * 0.32) } }
-          : { dash: { length: Math.max(3, spacing * 0.55), gap: Math.max(2, spacing * 0.3) } }
-        : {}),
-      ...(preset.shape === "zigzag" || preset.shape === "wave"
-        ? { oscillation: { amplitude: Math.max(1.5, spacing * 0.22), wavelength: Math.max(6, spacing * 1.35) } }
-        : {}),
-    };
-  }
-  return parsePattern({
-    version: 1,
-    kind: "pattern",
-    id: `${id}-pattern`,
-    name: label,
-    fill,
-    opacity: style.patOpacity,
-    ...(style.bg.on ? { background: { color: style.bg.color, opacity: style.bg.opacity } } : {}),
-    ...(style.outline.on ? {
-      outline: { color: style.outline.color, width: style.outline.width, dash: style.outline.dash },
-    } : {}),
-    scale: canonicalScaleForStyle(style),
-    render: { pixelRatio: style.geometricScale.pixelRatio === "auto" ? "auto" : 1 },
-  });
-}
-
-function styleToCanonicalPattern(id, label, style) {
-  const shared = {
-    id: `${id}-pattern`,
-    name: label,
-    opacity: style.patOpacity,
-    ...(style.bg.on
-      ? { background: { color: style.bg.color, opacity: style.bg.opacity } }
-      : {}),
-    ...(style.outline.on
-      ? {
-          outline: {
-            color: style.outline.color,
-            width: style.outline.width,
-            dash: style.outline.dash,
-          },
-        }
-      : {}),
-    scale: canonicalScaleForStyle(style),
-  };
-  if (style.cartographicPreset) return canonicalPresetPattern(id, label, style);
-  if (style.pattern === "solid" && !style.fontFill.on && !style.svgFill.on) {
-    return parsePattern({
-      version: 1,
-      kind: "pattern",
-      ...shared,
-      fill: { family: "solid", color: style.patColor },
-      render: {
-        pixelRatio: style.geometricScale.pixelRatio === "auto"
-          ? "auto"
-          : 1,
-      },
-    });
-  }
-
-  let definition;
-  if (style.fontFill.on) {
-    definition = createFontDefinition(style);
-  } else if (style.svgFill.on) {
-    definition = createSvgDefinition(
-      style,
-      effectiveSvgTexture(style, id, style.svgFill.referenceZoom),
-    );
-  } else {
-    definition = createGeometricDefinition(style);
-  }
-  return patternFromLegacyDefinition(definition, shared);
-}
 
 function currentPatternSet() {
   rememberActiveStyle();
@@ -2017,171 +1212,6 @@ function currentGraduatedConfig() {
     : currentPatternSequence();
 }
 
-function cartographicPresetForFill(fill) {
-  if (fill.family === "glyph") {
-    if (fill.glyph === "circle") {
-      return fill.placement.kind === "lattice" && fill.placement.rowOffset === 0.5
-        ? "offset-dots"
-        : "dense-dots";
-    }
-    if (
-      fill.glyph === "square" && fill.placement.kind === "lattice" &&
-      (fill.placement.rowOffset !== 0 || fill.placement.columnOffset !== 0)
-    ) return "brick";
-    return ({
-      square: "squares",
-      diamond: "diamonds",
-      plus: "crosses",
-      x: "x-marks",
-      triangle: "triangles",
-      chevron: "chevrons",
-    })[fill.glyph] || null;
-  }
-  if (fill.family !== "line") return null;
-  if (fill.shape === "dashed") {
-    return fill.dash && fill.dash.length <= fill.dash.gap * 0.4
-      ? "dotted-line"
-      : "dashed-hatch";
-  }
-  if (fill.shape === "zigzag") return "zigzag";
-  if (fill.shape === "wave") return "wave";
-  if (fill.shape !== "straight") return null;
-  if (fill.angle === 0) return "horizontal";
-  if (Math.abs(fill.angle) === 90) return "vertical";
-  if (fill.angle === -45 || fill.angle === 135) return "reverse-diagonal";
-  return null;
-}
-
-function legacyStyleFromCanonicalPattern(value) {
-  const pattern = parsePattern(value);
-  const style = clone(DEFAULT_STYLE);
-  style.patOpacity = pattern.opacity;
-  style.bg = pattern.background
-    ? { on: true, color: pattern.background.color, opacity: pattern.background.opacity }
-    : { ...style.bg, on: false };
-  style.outline = pattern.outline
-    ? {
-        on: true,
-        color: pattern.outline.color,
-        width: pattern.outline.width,
-        dash: pattern.outline.dash,
-      }
-    : { ...style.outline, on: false };
-
-  const scaleMode = pattern.scale.mode;
-  const referenceZoom = pattern.scale.mode === "map" ? pattern.scale.referenceZoom : 12;
-  if (pattern.fill.family === "solid") {
-    style.pattern = "solid";
-    style.patColor = pattern.fill.color;
-    style.fontFill.on = false;
-    style.svgFill.on = false;
-    style.geometricScale = {
-      mode: scaleMode,
-      referenceZoom,
-      pixelRatio: pattern.render.pixelRatio,
-    };
-    return style;
-  }
-
-  const presetId = cartographicPresetForFill(pattern.fill);
-  if (presetId) {
-    const fill = pattern.fill;
-    const preset = CARTOGRAPHIC_PRESETS[presetId];
-    style.cartographicPreset = presetId;
-    style.patColor = fill.color;
-    style.angle = fill.family === "line" ? fill.angle : fill.rotation;
-    style.weight = fill.family === "line" ? fill.strokeWidth : fill.size / 2.4;
-    style.tile = fill.family === "glyph"
-      ? fill.placement.tileSize
-      : fill.spacing / (preset.spacingRatio ?? 0.5);
-    style.fontFill.on = false;
-    style.svgFill.on = false;
-    style.geometricScale = {
-      mode: scaleMode,
-      referenceZoom,
-      pixelRatio: pattern.render.pixelRatio,
-    };
-    return style;
-  }
-
-  const definition = patternToLegacyDefinition(pattern);
-  if (definition.kind === "geometric") {
-    style.pattern = definition.pattern;
-    style.patColor = definition.color;
-    style.weight = definition.weight;
-    style.angle = definition.angle;
-    style.tile = definition.size;
-    style.fontFill.on = false;
-    style.svgFill.on = false;
-    style.geometricScale = {
-      mode: scaleMode,
-      referenceZoom,
-      pixelRatio: definition.pixelRatio ?? pattern.render.pixelRatio,
-    };
-  } else if (definition.kind === "font") {
-    style.pattern = "hachures";
-    style.patColor = definition.color;
-    style.fontFill = {
-      ...style.fontFill,
-      on: true,
-      text: definition.text,
-      fontFamily: definition.fontFamily,
-      fontSize: definition.fontSize,
-      fontWeight: definition.fontWeight,
-      fontStyle: definition.fontStyle,
-      letterSpacing: definition.letterSpacing,
-      horizontalSpacing: definition.horizontalSpacing,
-      verticalSpacing: definition.verticalSpacing,
-      rotationDeg: definition.rotationDeg,
-      stagger: definition.stagger,
-      scaleMode,
-      referenceZoom,
-    };
-    style.svgFill.on = false;
-  } else {
-    style.pattern = "hachures";
-    style.svgFill = {
-      ...style.svgFill,
-      on: true,
-      noCut: false,
-      sample: "custom",
-      customSvg: definition.svg,
-      visualSize: definition.stampSize,
-      spacing: 100 / Math.sqrt(definition.density),
-      distribution: definition.distribution,
-      minSpacing: definition.minSpacing,
-      positionJitter: definition.positionJitter,
-      rotationJitterDeg: definition.rotationJitterDeg,
-      scaleJitter: definition.scaleJitter,
-      scaleMode,
-      referenceZoom,
-      seed: definition.seed,
-    };
-    style.fontFill.on = false;
-  }
-  return style;
-}
-
-function legacySequenceValue(value, baseStyle, parameter) {
-  if (parameter === "opacity") return value;
-  if (parameter === "spacing") {
-    if (baseStyle.fontFill.on || baseStyle.svgFill.on) return value;
-    if (baseStyle.cartographicPreset) {
-      return value / (CARTOGRAPHIC_PRESETS[baseStyle.cartographicPreset]?.spacingRatio ?? 0.5);
-    }
-    if (baseStyle.pattern === "stipple") return value * Math.sqrt(7);
-    if (baseStyle.pattern === "hachures" || baseStyle.pattern === "cross") return value * 2;
-    return value;
-  }
-  if (baseStyle.svgFill.on) return value * svgMetrics(baseStyle.svgFill).opticalScale;
-  if (
-    baseStyle.cartographicPreset &&
-    CARTOGRAPHIC_PRESETS[baseStyle.cartographicPreset]?.family === "glyph" &&
-    parameter === "size"
-  ) return value / 2.4;
-  if (baseStyle.pattern === "stipple" && parameter === "size") return value / 1.2;
-  return value;
-}
 
 function setCollectionPolygons(center, count) {
   if (count > 0 && count <= SET_SAMPLE_LABELS.length && worldDemoFeatures.length) {
@@ -2357,7 +1387,10 @@ function randomPolygon(cx, cy, rBase) {
 
 // Remove generated layers without touching the main GeoJSON source.
 function removePatternLayers(id) {
-  [`${id}__line`, `${id}__pat`, `${id}__bg`, `${id}__svgscatter_layer`].forEach((l) => map.getLayer(l) && map.removeLayer(l));
+  [`${id}__line`, `${id}__pat`, `${id}__bg`]
+    .forEach((layerId) => polygonLayers.removeLayer(layerId));
+  const scatterLayer = `${id}__svgscatter_layer`;
+  if (map.getLayer(scatterLayer)) map.removeLayer(scatterLayer);
   if (map.hasImage(`${id}__pat_img`)) map.removeImage(`${id}__pat_img`);
   if (map.hasImage(`${id}__svg_img`)) map.removeImage(`${id}__svg_img`);
   if (map.hasImage(`${id}__font_img`)) map.removeImage(`${id}__font_img`);
@@ -2370,14 +1403,12 @@ function removePatternLayers(id) {
 }
 
 function removeStyleLayers(id) {
-  [`${id}__selection`, `${id}__idle_line`, `${id}__idle`]
-    .forEach((layerId) => map.getLayer(layerId) && map.removeLayer(layerId));
   removePatternLayers(id);
 }
 
 function removeFeatureCompletely(id) {
   removeStyleLayers(id);
-  if (map.getSource(id)) map.removeSource(id);
+  polygonLayers.remove(id);
 }
 
 function clearFeatures() {
@@ -2439,16 +1470,6 @@ function restoreDesignWorkspace(workspace) {
 // snapshot. Keeping this separate from the exported Pattern configuration is
 // intentional: the editor session also includes geometry, selections, the
 // active design mode, and graduated-pattern controls.
-const SESSION_STORAGE_KEY = "stipple:workspace:v1";
-const SESSION_SNAPSHOT_VERSION = 1;
-const HISTORY_LIMIT = 50;
-const AUTOSAVE_SIZE_LIMIT = 4_500_000;
-let playgroundHistory = [];
-let playgroundHistoryIndex = -1;
-let historyCommitTimer = 0;
-let restoringPlaygroundSnapshot = false;
-let historyTrackingReady = false;
-
 function workspaceSnapshot() {
   captureDesignWorkspace(designContext);
   const center = map.getCenter();
@@ -2474,55 +1495,6 @@ function workspaceSnapshot() {
   };
 }
 
-function workspaceSnapshotSignature(snapshot) {
-  const comparable = clone(snapshot);
-  delete comparable.view;
-  Object.values(comparable.workspaces || {}).forEach((workspace) => {
-    delete workspace.selectedIndex;
-  });
-  return JSON.stringify(comparable);
-}
-
-function updateHistoryControls() {
-  $("historyUndo").disabled = playgroundHistoryIndex <= 0;
-  $("historyRedo").disabled = playgroundHistoryIndex < 0
-    || playgroundHistoryIndex >= playgroundHistory.length - 1;
-}
-
-let lastAutosaveWarning = "";
-function reportAutosaveWarning(message) {
-  if (message === lastAutosaveWarning) return;
-  lastAutosaveWarning = message;
-  toast(message);
-}
-
-function persistWorkspaceSnapshot(snapshot) {
-  try {
-    const serialized = JSON.stringify(snapshot);
-    if (serialized.length > AUTOSAVE_SIZE_LIMIT) {
-      reportAutosaveWarning("This workspace is too large to autosave");
-      return false;
-    }
-    localStorage.setItem(SESSION_STORAGE_KEY, serialized);
-    lastAutosaveWarning = "";
-    return true;
-  } catch {
-    reportAutosaveWarning("Workspace could not be autosaved");
-    return false;
-  }
-}
-
-function loadPersistedWorkspaceSnapshot() {
-  try {
-    const serialized = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!serialized) return null;
-    const snapshot = JSON.parse(serialized);
-    return snapshot?.version === SESSION_SNAPSHOT_VERSION ? snapshot : null;
-  } catch {
-    return null;
-  }
-}
-
 function applyDesignContextChrome(context) {
   $("panel").classList.toggle("pattern-context", context === "pattern");
   $("panel").classList.toggle("sequence-context", context === "sequence");
@@ -2540,8 +1512,8 @@ function restorePlaygroundSnapshot(snapshot, { restoreView = true } = {}) {
   const activeWorkspace = snapshot.workspaces?.[snapshot.designContext];
   if (!activeWorkspace?.entries?.length) return false;
 
-  clearTimeout(historyCommitTimer);
-  restoringPlaygroundSnapshot = true;
+  history.cancelPending();
+  history.setRestoring(true);
   try {
     designWorkspaces.clear();
     Object.entries(snapshot.workspaces || {}).forEach(([context, workspace]) => {
@@ -2582,116 +1554,15 @@ function restorePlaygroundSnapshot(snapshot, { restoreView = true } = {}) {
     console.error("Workspace snapshot could not be restored", error);
     return false;
   } finally {
-    restoringPlaygroundSnapshot = false;
+    history.setRestoring(false);
   }
 }
 
-function commitPlaygroundSnapshot() {
-  if (!historyTrackingReady || restoringPlaygroundSnapshot) return false;
-  const snapshot = workspaceSnapshot();
-  const signature = workspaceSnapshotSignature(snapshot);
-  const current = playgroundHistory[playgroundHistoryIndex];
-  if (current?.signature === signature) {
-    current.snapshot = snapshot;
-    persistWorkspaceSnapshot(snapshot);
-    return false;
-  }
-  playgroundHistory.splice(playgroundHistoryIndex + 1);
-  playgroundHistory.push({ snapshot, signature });
-  if (playgroundHistory.length > HISTORY_LIMIT) playgroundHistory.shift();
-  playgroundHistoryIndex = playgroundHistory.length - 1;
-  persistWorkspaceSnapshot(snapshot);
-  updateHistoryControls();
-  return true;
-}
-
-function scheduleHistoryCommit(delay = 0) {
-  if (!historyTrackingReady || restoringPlaygroundSnapshot) return;
-  clearTimeout(historyCommitTimer);
-  historyCommitTimer = setTimeout(commitPlaygroundSnapshot, delay);
-}
-
-function flushHistoryCommit() {
-  clearTimeout(historyCommitTimer);
-  historyCommitTimer = 0;
-  commitPlaygroundSnapshot();
-}
-
-function stepPlaygroundHistory(direction) {
-  flushHistoryCommit();
-  const nextIndex = playgroundHistoryIndex + direction;
-  if (nextIndex < 0 || nextIndex >= playgroundHistory.length) return;
-  playgroundHistoryIndex = nextIndex;
-  const entry = playgroundHistory[playgroundHistoryIndex];
-  // Editing history should not unexpectedly pan or zoom the map. The view is
-  // restored only when recovering a session after a page reload.
-  if (restorePlaygroundSnapshot(entry.snapshot, { restoreView: false })) {
-    persistWorkspaceSnapshot(entry.snapshot);
-    updateHistoryControls();
-    toast(direction < 0 ? "Undone" : "Redone");
-  }
-}
-
-function isTextEditingTarget(target) {
-  return target instanceof HTMLElement && (
-    target.isContentEditable
-    || target.matches("textarea, input[type=text], input[type=number], input[type=search]")
-  );
-}
-
-function initializePlaygroundHistory() {
-  const initial = workspaceSnapshot();
-  playgroundHistory = [{
-    snapshot: initial,
-    signature: workspaceSnapshotSignature(initial),
-  }];
-  playgroundHistoryIndex = 0;
-  historyTrackingReady = true;
-  persistWorkspaceSnapshot(initial);
-  updateHistoryControls();
-
-  $("historyUndo").addEventListener("click", () => stepPlaygroundHistory(-1));
-  $("historyRedo").addEventListener("click", () => stepPlaygroundHistory(1));
-  document.addEventListener("input", () => scheduleHistoryCommit(280));
-  document.addEventListener("change", () => scheduleHistoryCommit());
-  document.addEventListener("click", (event) => {
-    if (event.target.closest("#historyUndo, #historyRedo")) return;
-    scheduleHistoryCommit();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.altKey || (!event.metaKey && !event.ctrlKey) || isTextEditingTarget(event.target)) return;
-    const key = event.key.toLowerCase();
-    if (key === "z") {
-      event.preventDefault();
-      stepPlaygroundHistory(event.shiftKey ? 1 : -1);
-    } else if (key === "y" && !event.shiftKey) {
-      event.preventDefault();
-      stepPlaygroundHistory(1);
-    }
-  });
-}
+const history = createPlaygroundHistory({ $, toast, clone, workspaceSnapshot, restoreSnapshot: restorePlaygroundSnapshot });
+const { scheduleHistoryCommit, initializePlaygroundHistory, loadPersistedWorkspaceSnapshot } = history;
 
 function showSelection(id) {
-  Object.keys(FEATURES).forEach((featureId) => {
-    const visibility = designContext !== "pattern" || featureId === id ? "none" : "visible";
-    if (map.getLayer(`${featureId}__idle`)) {
-      map.setLayoutProperty(`${featureId}__idle`, "visibility", visibility);
-      if (visibility === "visible") map.moveLayer(`${featureId}__idle`);
-    }
-    if (map.getLayer(`${featureId}__idle_line`)) {
-      map.setLayoutProperty(`${featureId}__idle_line`, "visibility", visibility);
-      if (visibility === "visible") map.moveLayer(`${featureId}__idle_line`);
-    }
-    const selectionId = `${featureId}__selection`;
-    if (map.getLayer(selectionId)) {
-      // A thematic item can represent dozens of countries in one MultiPolygon.
-      // Highlight its legend item instead of drawing one loud outline around
-      // every country that happens to share the selected class/category.
-      const selected = designContext === "pattern" && featureId === id;
-      map.setLayoutProperty(selectionId, "visibility", selected ? "visible" : "none");
-      if (selected) map.moveLayer(selectionId);
-    }
-  });
+  polygonLayers.setSelection(id, designContext === "pattern");
 }
 
 const EYE_ICON = '<svg viewBox="0 0 18 10" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1 5c1.8-3 4.8-4.5 8-4.5S15.2 2 17 5c-1.8 3-4.8 4.5-8 4.5S2.8 8 1 5Z"/><circle cx="9" cy="5" r="1.7" fill="currentColor" stroke="none"/></svg>';
@@ -2708,12 +1579,22 @@ function renderFeatureTable() {
     indexCell.textContent = String(index + 1).padStart(2, "0");
     const labelCell = document.createElement("td");
     labelCell.className = "row-label";
-    labelCell.textContent = FEATURE_META[id]?.label || `Polygon ${index + 1}`;
+    const label = FEATURE_META[id]?.label || `Polygon ${index + 1}`;
+    const selectButton = document.createElement("button");
+    selectButton.type = "button";
+    selectButton.textContent = label;
+    selectButton.setAttribute("aria-label", `Select ${label}`);
+    selectButton.setAttribute("aria-pressed", String(id === state.layer?.source));
+    selectButton.addEventListener("click", () => selectLayer(id));
+    labelCell.append(selectButton);
     const eyeCell = document.createElement("td");
     eyeCell.className = "row-eye";
     eyeCell.innerHTML = EYE_ICON;
+    eyeCell.setAttribute("aria-hidden", "true");
     row.append(indexCell, labelCell, eyeCell);
-    row.addEventListener("click", () => selectLayer(id));
+    row.addEventListener("click", (event) => {
+      if (!event.target.closest("button")) selectLayer(id);
+    });
     body.appendChild(row);
   });
   const count = Object.keys(FEATURES).length;
@@ -2761,7 +1642,7 @@ function fitAllFeatures() {
         : { top: 80, right: 40, bottom: 80, left: 40 }
       : { top: workspacePadding, right: workspacePadding, bottom: workspacePadding, left: workspacePadding },
     maxZoom: 13.5,
-    duration: 450,
+    duration: motionDuration(450),
   });
 }
 
@@ -2772,7 +1653,7 @@ function fitThematicDemo() {
     zoom: compact ? 2.25 : THEMATIC_DEMO_VIEW.zoom,
     bearing: 0,
     pitch: 0,
-    duration: 450,
+    duration: motionDuration(450),
   });
 }
 
@@ -2796,7 +1677,7 @@ function addFeatureToMap(feature, label, style, imported = false) {
   const fc = { type: "FeatureCollection", features: [clone(feature)] };
   FEATURES[id] = fc;
   FEATURE_META[id] = { label, imported };
-  map.addSource(id, { type: "geojson", data: fc });
+  polygonLayers.upsert(id, fc.features[0]);
 
   const option = document.createElement("option");
   option.value = id;
@@ -2807,25 +1688,6 @@ function addFeatureToMap(feature, label, style, imported = false) {
   state.layer = { source: id };
   loadStyle(FEATURE_STYLES[id]);
   rebuildPolygonLayers(id);
-  map.addLayer({
-    id: `${id}__idle`,
-    type: "fill",
-    source: id,
-    paint: { "fill-color": "#cbd2cf", "fill-opacity": 0.9 },
-  });
-  map.addLayer({
-    id: `${id}__idle_line`,
-    type: "line",
-    source: id,
-    paint: { "line-color": "#87928d", "line-width": 1.2, "line-opacity": 0.9 },
-  });
-  map.addLayer({
-    id: `${id}__selection`,
-    type: "line",
-    source: id,
-    layout: { visibility: "none" },
-    paint: { "line-color": "#2c6a5b", "line-width": 1.8, "line-opacity": 0.9 },
-  });
   return id;
 }
 
@@ -2960,7 +1822,10 @@ function selectLayer(id, { focusEditor = false } = {}) {
       : `${label} selected. Click another shape to edit it.`;
   document.querySelectorAll("#featureTableBody tr").forEach((row) => {
     row.classList.toggle("active", row.dataset.feature === id);
+    row.querySelector("button")?.setAttribute("aria-pressed", String(row.dataset.feature === id));
   });
+  const announcement = `${label} selected. ${count} polygon${count === 1 ? "" : "s"}.`;
+  if ($("selectionStatus").textContent !== announcement) $("selectionStatus").textContent = announcement;
   applyStateToUI();
   updateSequenceControls();
   updateStyleTransferControls();
@@ -3727,9 +2592,9 @@ $("exportDrawerClose").addEventListener("click", () => {
 });
 
 // Zoom / compass / locate
-$("zoomInBtn").addEventListener("click", () => map.zoomIn());
-$("zoomOutBtn").addEventListener("click", () => map.zoomOut());
-$("compassBtn").addEventListener("click", () => map.easeTo({ bearing: 0, pitch: 0, duration: 250 }));
+$("zoomInBtn").addEventListener("click", () => map.zoomIn({ duration: motionDuration(300) }));
+$("zoomOutBtn").addEventListener("click", () => map.zoomOut({ duration: motionDuration(300) }));
+$("compassBtn").addEventListener("click", () => map.easeTo({ bearing: 0, pitch: 0, duration: motionDuration(250) }));
 $("locateBtn").addEventListener("click", () => fitWorkspaceFeatures());
 
 function syncCompassControl() {
@@ -3776,6 +2641,7 @@ function motifCatalogEntry(sample) {
 }
 
 function renderMotifBrowser() {
+  const restoreFocus = preserveRenderedFocus($("motifGrid"));
   // The custom-SVG panel belongs to the "Custom" tab itself, not to
   // whichever motif happens to be applied: otherwise switching to another
   // family tab left the panel stuck on screen (it only hid once a new
@@ -3802,6 +2668,7 @@ function renderMotifBrowser() {
         ${preview}<span class="motif-choice-label">${item.label}</span>
       </button>`;
     }).join("");
+  restoreFocus();
 }
 
 function openSvgInspectorSection(section) {
@@ -3809,9 +2676,11 @@ function openSvgInspectorSection(section) {
     const active = button.dataset.svgSectionTab === section;
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
   });
   document.querySelectorAll("[data-svg-section]").forEach((panel) => {
     panel.classList.toggle("active", panel.dataset.svgSection === section);
+    panel.hidden = panel.dataset.svgSection !== section;
   });
 }
 
@@ -3984,9 +2853,11 @@ function openFontInspectorSection(section) {
     const active = button.dataset.fontSectionTab === section;
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
   });
   document.querySelectorAll("[data-font-section]").forEach((panel) => {
     panel.classList.toggle("active", panel.dataset.fontSection === section);
+    panel.hidden = panel.dataset.fontSection !== section;
   });
 }
 
@@ -4449,7 +3320,8 @@ $("dashInput").addEventListener("change", (e) => {
 });
 
 // Resize the active design collection from the same place in every context.
-$("designLegendRemove").addEventListener("click", () => {
+$("designLegendRemove").addEventListener("click", (event) => {
+  const focused = document.activeElement === event.currentTarget;
   if (designContext === "pattern") {
     removeSelectedSample();
   } else if (designContext === "set") {
@@ -4457,9 +3329,11 @@ $("designLegendRemove").addEventListener("click", () => {
   } else if (designContext === "sequence") {
     setSequenceSteps(sequenceState.steps - 1);
   }
+  if (focused && event.currentTarget.disabled) $("designLegendAdd").focus();
 });
 
-$("designLegendAdd").addEventListener("click", () => {
+$("designLegendAdd").addEventListener("click", (event) => {
+  const focused = document.activeElement === event.currentTarget;
   if (designContext === "pattern") {
     addFeature();
   } else if (designContext === "set") {
@@ -4467,610 +3341,40 @@ $("designLegendAdd").addEventListener("click", () => {
   } else if (designContext === "sequence") {
     setSequenceSteps(sequenceState.steps + 1);
   }
+  if (focused && event.currentTarget.disabled) $("designLegendRemove").focus();
 });
 
 // Source
 $("layerSelect").addEventListener("change", (e) => selectLayer(e.target.value));
-const MAX_VECTOR_BYTES = 200 * 1024 * 1024;
-const GDAL_PACKAGE_URL = "https://cdn.jsdelivr.net/npm/gdal3.js@2.8.1/dist/package";
-const SHPJS_URL = "https://cdn.jsdelivr.net/npm/shpjs@6.2.0/dist/shp.esm.js";
-const HYPARQUET_URL = "https://cdn.jsdelivr.net/npm/hyparquet@1.27.1/+esm";
-const HYPARQUET_COMPRESSORS_URL = "https://cdn.jsdelivr.net/npm/hyparquet-compressors@1.1.1/+esm";
-const SHAPEFILE_PARTS = new Set(["shp", "shx", "dbf", "prj", "cpg"]);
-let gdalPromise;
+createVectorImportController({ $, toast, maxFeatures: MAX_FEATURES, replaceWithImportedFeatures });
 
-function extensionOf(file) {
-  const match = file.name.toLowerCase().match(/\.([^.]+)$/);
-  return match ? match[1] : "";
-}
-
-function collectGeoJsonFeatures(value, features = []) {
-  if (Array.isArray(value)) {
-    value.forEach((entry) => collectGeoJsonFeatures(entry, features));
-  } else if (value?.type === "FeatureCollection" && Array.isArray(value.features)) {
-    features.push(...value.features);
-  } else if (value?.type === "Feature") {
-    features.push(value);
-  } else if (typeof value?.type === "string") {
-    features.push({ type: "Feature", properties: {}, geometry: value });
-  }
-  return features;
-}
-
-function serializableProperty(value) {
-  if (typeof value === "bigint") return value.toString();
-  if (value instanceof Uint8Array || value instanceof ArrayBuffer) return undefined;
-  if (Array.isArray(value)) {
-    return value.map(serializableProperty).filter((entry) => entry !== undefined);
-  }
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value)
-        .map(([key, entry]) => [key, serializableProperty(entry)])
-        .filter(([, entry]) => entry !== undefined),
-    );
-  }
-  return value;
-}
-
-async function readJsonFile(file) {
-  try {
-    return JSON.parse(await file.text());
-  } catch {
-    throw new TypeError("This file is not valid JSON");
-  }
-}
-
-async function readShapefile(files) {
-  const { default: shp } = await import(SHPJS_URL);
-  const zip = files.length === 1 && extensionOf(files[0]) === "zip";
-  if (zip) return shp(await files[0].arrayBuffer());
-
-  const parts = new Map(files.map((file) => [extensionOf(file), file]));
-  if (!parts.has("shp")) {
-    throw new TypeError("Select the .shp file with its companion files");
-  }
-  const input = {};
-  for (const extension of ["shp", "dbf"]) {
-    if (parts.has(extension)) input[extension] = await parts.get(extension).arrayBuffer();
-  }
-  for (const extension of ["prj", "cpg"]) {
-    if (parts.has(extension)) input[extension] = await parts.get(extension).text();
-  }
-  return shp(input);
-}
-
-function geoParquetMetadata(metadata) {
-  const entries = metadata?.key_value_metadata || metadata?.keyValueMetadata || [];
-  const entry = Array.isArray(entries)
-    ? entries.find((item) => item?.key === "geo")
-    : entries.geo;
-  const raw = entry?.value ?? entry;
-  if (!raw) return null;
-  try {
-    return JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
-  } catch {
-    return null;
-  }
-}
-
-function assertGeoParquetCrs(geo) {
-  const primary = geo?.primary_column;
-  const crs = primary ? geo?.columns?.[primary]?.crs : null;
-  if (!crs) return;
-  const id = crs.id || crs.coordinate_system?.id;
-  const authority = String(id?.authority || "").toUpperCase();
-  const code = String(id?.code || "").toUpperCase();
-  const allowed = (authority === "EPSG" && code === "4326") ||
-    (authority === "OGC" && code === "CRS84");
-  if (!allowed) {
-    throw new RangeError("This GeoParquet uses a projected CRS. Reproject it to EPSG:4326 before opening it");
-  }
-}
-
-async function readGeoParquet(file) {
-  const [{ parquetMetadataAsync, parquetReadObjects }, { compressors }] = await Promise.all([
-    import(HYPARQUET_URL),
-    import(HYPARQUET_COMPRESSORS_URL),
-  ]);
-  const buffer = await file.arrayBuffer();
-  const metadata = await parquetMetadataAsync(buffer);
-  const geo = geoParquetMetadata(metadata);
-  assertGeoParquetCrs(geo);
-  const rows = await parquetReadObjects({ file: buffer, compressors });
-  const primaryColumn = geo?.primary_column;
-  const features = [];
-
-  rows.forEach((row) => {
-    const geometryEntry = primaryColumn && row[primaryColumn]?.type
-      ? [primaryColumn, row[primaryColumn]]
-      : Object.entries(row).find(([, value]) => (
-        value && typeof value === "object" && typeof value.type === "string" &&
-        ("coordinates" in value || value.type === "GeometryCollection")
-      ));
-    if (!geometryEntry) return;
-    const [geometryColumn, geometry] = geometryEntry;
-    const properties = Object.fromEntries(
-      Object.entries(row)
-        .filter(([key]) => key !== geometryColumn)
-        .map(([key, value]) => [key, serializableProperty(value)])
-        .filter(([, value]) => value !== undefined),
-    );
-    features.push({ type: "Feature", geometry, properties });
-  });
-  return { type: "FeatureCollection", features };
-}
-
-function loadScript(source) {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${source}"]`);
-    if (existing?.dataset.loaded === "true") return resolve();
-    const script = existing || document.createElement("script");
-    script.src = source;
-    script.addEventListener("load", () => {
-      script.dataset.loaded = "true";
-      resolve();
-    }, { once: true });
-    script.addEventListener("error", () => reject(new Error("The format reader could not be loaded")), { once: true });
-    if (!existing) document.head.appendChild(script);
-  });
-}
-
-function getGdal() {
-  if (!gdalPromise) {
-    gdalPromise = (async () => {
-      await loadScript(`${GDAL_PACKAGE_URL}/gdal3.js`);
-      if (typeof window.initGdalJs !== "function") {
-        throw new Error("The format reader did not initialise");
-      }
-      return window.initGdalJs({ path: GDAL_PACKAGE_URL, useWorker: false });
-    })();
-  }
-  return gdalPromise;
-}
-
-function asFileList(files) {
-  if (files.length === 1) return files[0];
-  const transfer = new DataTransfer();
-  files.forEach((file) => transfer.items.add(file));
-  return transfer.files;
-}
-
-async function readWithGdal(files) {
-  const Gdal = await getGdal();
-  const isZip = files.length === 1 && extensionOf(files[0]) === "zip";
-  const opened = await Gdal.open(asFileList(files), [], isZip ? ["vsizip"] : []);
-  if (!opened.datasets.length) {
-    throw new TypeError(opened.errors?.[0] || "This vector dataset could not be opened");
-  }
-  const documents = [];
-  let outputSerial = 0;
-  try {
-    for (const dataset of opened.datasets) {
-      const info = await Gdal.getInfo(dataset);
-      if (info.type !== "vector") continue;
-      const layers = info.layers?.length ? info.layers : [null];
-      for (const layer of layers) {
-        const options = ["-f", "GeoJSON", "-t_srs", "EPSG:4326", "-skipfailures"];
-        if (layer?.name) options.push(layer.name);
-        const output = await Gdal.ogr2ogr(dataset, options, `vector_${++outputSerial}.geojson`);
-        const bytes = await Gdal.getFileBytes(output);
-        documents.push(JSON.parse(new TextDecoder().decode(bytes)));
-      }
-    }
-  } finally {
-    await Promise.all(opened.datasets.map((dataset) => Gdal.close(dataset)));
-  }
-  if (!documents.length) throw new TypeError("No vector layer was found in this dataset");
-  return documents;
-}
-
-async function loadVectorFiles(fileList) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-  if (totalBytes > MAX_VECTOR_BYTES) {
-    throw new RangeError("The selected files exceed the 200 MB browser limit");
-  }
-
-  const extensions = new Set(files.map(extensionOf));
-  let documents;
-  if (files.length === 1 && (extensions.has("geojson") || extensions.has("json"))) {
-    documents = [await readJsonFile(files[0])];
-  } else if (files.length === 1 && (extensions.has("parquet") || extensions.has("geoparquet"))) {
-    documents = [await readGeoParquet(files[0])];
-  } else if ([...extensions].some((extension) => SHAPEFILE_PARTS.has(extension))) {
-    documents = [await readShapefile(files)];
-  } else if (files.length === 1 && extensions.has("zip")) {
-    try {
-      documents = [await readShapefile(files)];
-    } catch {
-      documents = await readWithGdal(files);
-    }
-  } else {
-    documents = await readWithGdal(files);
-  }
-
-  const geoJson = {
-    type: "FeatureCollection",
-    features: documents.flatMap((document) => collectGeoJsonFeatures(document)),
-  };
-  let imported;
-  try {
-    imported = importGeoJsonPolygons(geoJson, Number.MAX_SAFE_INTEGER);
-  } catch (error) {
-    const isShapefile = extensions.has("zip") ||
-      [...extensions].some((extension) => SHAPEFILE_PARTS.has(extension));
-    if (isShapefile && error instanceof RangeError && /WGS84/.test(error.message)) {
-      if (!extensions.has("prj") && !extensions.has("zip")) {
-        throw new RangeError(
-          "This Shapefile uses projected coordinates. Select its .prj file together with the .shp and .dbf files, or open the complete dataset as a ZIP",
-        );
-      }
-      throw new RangeError(
-        "The Shapefile CRS could not be converted to WGS84. Check that its .prj file is present and valid",
-      );
-    }
-    throw error;
-  }
-  const openedFeatures = imported.features.slice(0, MAX_FEATURES);
-  const omittedPolygons = imported.features.length - openedFeatures.length;
-  const names = files.map((file) => file.name).join(", ");
-  replaceWithImportedFeatures(openedFeatures, names);
-  const ignored = imported.ignoredFeatures
-    ? `, ${imported.ignoredFeatures} non-polygon feature${imported.ignoredFeatures === 1 ? "" : "s"} ignored`
-    : "";
-  const omitted = omittedPolygons
-    ? `, ${omittedPolygons} additional polygon part${omittedPolygons === 1 ? "" : "s"} not loaded`
-    : "";
-  toast(`${openedFeatures.length} polygon${openedFeatures.length === 1 ? "" : "s"} opened${ignored}${omitted}`);
-}
-
-async function openVectorFiles(files) {
-  const triggers = document.querySelectorAll(".import-trigger");
-  triggers.forEach((el) => {
-    el.disabled = true;
-    el.setAttribute("aria-busy", "true");
-  });
-  try {
-    await loadVectorFiles(files);
-  } catch (error) {
-    toast(error instanceof Error ? error.message : "This dataset could not be opened");
-  } finally {
-    triggers.forEach((el) => {
-      el.disabled = false;
-      el.removeAttribute("aria-busy");
-    });
-  }
-}
-
-document.querySelectorAll(".import-trigger").forEach((trigger) => {
-  trigger.addEventListener("click", () => $("vectorFile").click());
-});
-$("vectorFile").addEventListener("change", async (event) => {
-  await openVectorFiles(event.target.files);
-  event.target.value = "";
-});
-
-const mapShell = document.querySelector(".map-shell");
-let vectorDragDepth = 0;
-mapShell.addEventListener("dragenter", (event) => {
-  event.preventDefault();
-  vectorDragDepth++;
-  mapShell.classList.add("is-dragging");
-});
-mapShell.addEventListener("dragover", (event) => {
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-});
-mapShell.addEventListener("dragleave", () => {
-  vectorDragDepth = Math.max(0, vectorDragDepth - 1);
-  if (vectorDragDepth === 0) mapShell.classList.remove("is-dragging");
-});
-mapShell.addEventListener("drop", async (event) => {
-  event.preventDefault();
-  vectorDragDepth = 0;
-  mapShell.classList.remove("is-dragging");
-  await openVectorFiles(event.dataTransfer?.files);
-});
-
-// Export / config
-function tileImageToPng(tile) {
-  const canvas = document.createElement("canvas");
-  canvas.width = tile.width;
-  canvas.height = tile.height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("2D canvas context unavailable");
-  const pixels = new Uint8ClampedArray(tile.data);
-  context.putImageData(new ImageData(pixels, tile.width, tile.height), 0, 0);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("Pattern PNG could not be created"));
-    }, "image/png");
-  });
-}
-
-const STATIC_PIXEL_RATIO = 2;
-
-async function buildStaticPatternPng(definition) {
-  if (definition.kind === "font") {
-    const tile = await createFontPatternTile({
-      imageId: "static-pattern",
-      ...definition,
-      pixelRatio: STATIC_PIXEL_RATIO,
-    });
-    return tileImageToPng(tile);
-  }
-
-  if (definition.kind === "svg") {
-    const tile = await createSvgScatterTile({
-      imageId: "static-pattern",
-      ...definition,
-      pixelRatio: STATIC_PIXEL_RATIO,
-    });
-    return tileImageToPng(tile);
-  }
-
-  if (definition.kind === "geometric") {
-    return tileImageToPng(makeTile(
-      definition.pattern,
-      definition.size,
-      definition.color,
-      definition.weight,
-      definition.angle,
-      {
-        pixelRatio: definition.pixelRatio ?? STATIC_PIXEL_RATIO,
-        stippleCount: definition.stippleCount,
-        stippleLayout: definition.stippleLayout,
-      },
-    ));
-  }
-  throw new Error("Unsupported static pattern definition");
-}
-
-async function buildStaticCanonicalPatternPng(pattern) {
-  return tileImageToPng(await createPatternTile(pattern, { pixelRatio: STATIC_PIXEL_RATIO }));
-}
-
-function buildStaticStyle(fragment) {
-  fragment = clone(fragment);
-  for (const layer of fragment.layers) {
-    delete layer.metadata;
-  }
-  return fragment;
-}
-
-function buildStaticIntegration() {
-  return `const styleUrl = new URL("./style.json", import.meta.url);
-const imagesUrl = new URL("./images.json", import.meta.url);
-
-export async function addPatternFill(map, {
-sourceId,
-sourceLayer = null,
-beforeId,
-}) {
-if (!map.getSource(sourceId)) {
-  throw new Error(\`MapLibre source "\${sourceId}" was not found\`);
-}
-
-const response = await fetch(styleUrl);
-if (!response.ok) throw new Error("Pattern style could not be loaded");
-const fragment = await response.json();
-const imagesResponse = await fetch(imagesUrl);
-if (!imagesResponse.ok) throw new Error("Pattern image index could not be loaded");
-const images = await imagesResponse.json();
-for (const [imageId, descriptor] of Object.entries(images)) {
-  if (!map.hasImage(imageId)) {
-    const relativeUrl = typeof descriptor === "string" ? descriptor : descriptor.path;
-    const pixelRatio = typeof descriptor === "string" ? 2 : descriptor.pixelRatio;
-    const imageUrl = new URL(relativeUrl, imagesUrl);
-    const loaded = await map.loadImage(imageUrl.href);
-    map.addImage(imageId, loaded.data || loaded, { pixelRatio });
-  }
-}
-
-const insertionPoint = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
-for (const exportedLayer of fragment.layers) {
-  const layer = { ...exportedLayer };
-  layer.id = layer.id.replace("<source>", sourceId);
-  layer.source = sourceId;
-
-  if (sourceLayer) {
-    layer["source-layer"] = sourceLayer;
-  } else {
-    delete layer["source-layer"];
-  }
-
-  map.addLayer(layer, insertionPoint);
-}
-}
-`;
-}
-
-function buildStaticReadme() {
-  return `# MapLibre pattern fill
-
-This bundle contains a static copy of the pattern designed in
-Stipple. It does not require the plugin at runtime.
-
-## Files
-
-- style.json: background, pattern and outline layers
-- images.json: image identifiers used by the style
-- patterns/: repeating images rendered at 2x resolution
-- integration.js: loads every required image and adds the layers
-
-## Use
-
-Keep the three files together in your application, then import the helper:
-
-\`\`\`js
-import { addPatternFill } from "./maplibre-pattern-fill/integration.js";
-
-const install = () => addPatternFill(map, {
-sourceId: "my-polygons",
-sourceLayer: null,
-beforeId: undefined,
-});
-
-if (map.isStyleLoaded()) install();
-else map.once("load", install);
-\`\`\`
-
-Set sourceId to an existing polygon source in your map.
-
-Keep sourceLayer as null for GeoJSON. For a vector tile source, use the name
-of its source-layer. Set beforeId when the fill should appear below an existing
-label or symbol layer.
-`;
-}
-
-async function downloadStaticBundle() {
-  if (exportContainsWholeSymbolPlacement()) {
-    throw new Error("Whole-symbol placement needs live geometry and cannot be exported as a repeating PNG");
-  }
-
-  const exported = buildExportedStyle();
-  const registrations = [];
-  for (const layer of exported.layers) {
-    const legacy = layer.metadata?.[PATTERN_METADATA_KEY];
-    if (legacy) {
-      registrations.push(
-        { imageId: legacy.imageId, definition: legacy.definition },
-        ...(legacy.variants || []),
-      );
-    }
-    const canonical = layer.metadata?.[CANONICAL_PATTERN_METADATA_KEY];
-    if (canonical) registrations.push(...canonical.patterns);
-  }
-  const unique = new Map(registrations.map((item) => [item.imageId, item]));
-  const images = {};
-  const files = {
-    "maplibre-pattern-fill/style.json": JSON.stringify(buildStaticStyle(exported), null, 2),
-    "maplibre-pattern-fill/integration.js": buildStaticIntegration(),
-    "maplibre-pattern-fill/README.md": buildStaticReadme(),
-  };
-  for (const [imageId, registration] of unique) {
-    const path = `patterns/${imageId}.png`;
-    const png = registration.pattern
-      ? await buildStaticCanonicalPatternPng(registration.pattern)
-      : await buildStaticPatternPng(registration.definition);
-    images[imageId] = {
-      path,
-      pixelRatio: registration.definition?.kind === "geometric"
-        ? registration.definition.pixelRatio ?? STATIC_PIXEL_RATIO
-        : STATIC_PIXEL_RATIO,
-    };
-    files[`maplibre-pattern-fill/${path}`] =
-      new Uint8Array(await png.arrayBuffer());
-  }
-  files["maplibre-pattern-fill/images.json"] =
-    JSON.stringify(images, null, 2);
-  const zip = window.createStoredZip(files);
-  const url = URL.createObjectURL(zip);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "maplibre-pattern-fill.zip";
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-function buildIntegrationSnippet() {
-  const pattern = JSON.stringify({ layers: buildExportedStyle().layers }, null, 2);
-  const propertyNote = designContext === "set"
-    ? '// Each feature should have a "category" property matching a PatternSet key.\n'
-    : designContext === "sequence"
-      ? '// Each feature should have a zero-based "step" property.\n'
-      : "";
-  return `// Put this import at the top of the module that creates your map.
-// Install the package first with: npm install stipple-maplibre
-import { addPatternFill } from "stipple-maplibre";
-
-${propertyNote}const pattern = ${pattern};
-
-// Put this after the source has been added to the map.
-await addPatternFill(map, {
-  sourceId: "my-polygons",
-  sourceLayer: null, // Keep null for GeoJSON; use the source-layer for vector tiles.
-  pattern,
-});
-`;
-}
-
-function exportContainsWholeSymbolPlacement() {
-  if (designContext === "sequence") return Boolean(sequenceBaseStyle?.svgFill.on && sequenceBaseStyle.svgFill.noCut);
-  if (designContext === "set") {
-    rememberActiveStyle();
-    return Object.values(FEATURE_STYLES).some((style) => style.svgFill.on && style.svgFill.noCut);
-  }
-  return state.svgFill.on && state.svgFill.noCut;
-}
-$("exportJsBtn").addEventListener("click", () => {
-  if (exportContainsWholeSymbolPlacement()) {
-    return toast("Whole-symbol SVG placement needs polygon geometry and cannot use the standard MapLibre code export");
-  }
-  $("ioArea").value = buildIntegrationSnippet();
-  navigator.clipboard?.writeText($("ioArea").value);
-  toast("Code for an existing MapLibre map copied");
-});
-$("downloadBundleBtn").addEventListener("click", async (event) => {
-  if (!state.layer) return toast("Select a feature first");
-  const button = event.currentTarget;
-  const title = button.querySelector(".export-option-title");
-  const label = title.textContent;
-  button.disabled = true;
-  title.textContent = "Preparing bundle";
-  try {
-    await downloadStaticBundle();
-    toast("Static JSON + PNG bundle downloaded");
-  } catch (error) {
-    toast(error instanceof Error ? error.message : "Static bundle could not be created");
-  } finally {
-    button.disabled = false;
-    title.textContent = label;
-  }
-});
-$("copyConfigBtn").addEventListener("click", () => {
-  const config = designContext === "set"
-    ? currentPatternSet()
-    : designContext === "sequence"
-      ? currentGraduatedConfig()
-      : styleToCanonicalPattern("playground-pattern", "Playground pattern", currentStyle());
-  $("ioArea").value = JSON.stringify(
-    config,
-    null,
-    2,
-  );
-  navigator.clipboard?.writeText($("ioArea").value);
-  toast(designContext === "set"
-    ? "Pattern Set config copied"
-    : designContext === "sequence"
-      ? sequenceState.scheme === "diverging"
-        ? "Diverging graduated set copied"
-        : "Pattern Sequence config copied"
-      : "Preset config copied");
-});
-$("importConfigBtn").addEventListener("click", () => {
-  try {
-    const cfg = JSON.parse($("ioArea").value);
-    if (cfg?.kind === "pattern-set") {
-      loadCanonicalPatternSet(cfg);
-      return toast("Pattern Set config loaded");
-    }
-    if (cfg?.kind === "pattern-sequence") {
-      loadCanonicalPatternSequence(cfg);
-      return toast("Pattern Sequence config loaded");
-    }
-    if (cfg?.kind === "pattern") {
-      loadCanonicalPattern(cfg);
-      return toast("Pattern config loaded");
-    }
-    loadStyle(cfg);
-    applyStateToUI();
-    if (state.layer) rebuildLayers();
-    toast("Config loaded");
-  } catch (e) { toast("Invalid JSON: " + e.message); }
+installExportController({
+  $,
+  toast,
+  state,
+  sequenceState,
+  FEATURE_STYLES,
+  clone,
+  makeTile,
+  createFontPatternTile,
+  createSvgScatterTile,
+  createPatternTile,
+  PATTERN_METADATA_KEY,
+  CANONICAL_PATTERN_METADATA_KEY,
+  buildExportedStyle,
+  currentPatternSet,
+  currentGraduatedConfig,
+  currentStyle,
+  styleToCanonicalPattern,
+  rememberActiveStyle,
+  loadCanonicalPatternSet,
+  loadCanonicalPatternSequence,
+  loadCanonicalPattern,
+  loadStyle,
+  applyStateToUI,
+  rebuildLayers,
+  getDesignContext: () => designContext,
+  getSequenceBaseStyle: () => sequenceBaseStyle,
 });
 
 // Reflect state into the controls (after loading a preset).
@@ -5173,14 +3477,13 @@ map.on("moveend", () => {
 });
 
 function polygonLayerIds() {
-  return Object.keys(FEATURES)
-    .flatMap((id) => [`${id}__idle_line`, `${id}__idle`, `${id}__line`, `${id}__pat`, `${id}__bg`])
-    .filter((id) => map.getLayer(id));
+  return polygonLayers.layerIds();
 }
 
 map.on("click", (event) => {
   const hit = map.queryRenderedFeatures(event.point, { layers: polygonLayerIds() })[0];
-  if (hit?.source && FEATURES[hit.source]) selectLayer(hit.source, { focusEditor: true });
+  const featureId = hit?.properties?.[FEATURE_ID_PROPERTY];
+  if (featureId && FEATURES[featureId]) selectLayer(featureId, { focusEditor: true });
 });
 map.on("mousemove", (event) => {
   const overPolygon = map.queryRenderedFeatures(event.point, { layers: polygonLayerIds() }).length > 0;
@@ -5188,6 +3491,7 @@ map.on("mousemove", (event) => {
 });
 
 // Startup
+installAccessibility();
 map.on("load", async () => {
   try {
     await loadDemoGeography();
@@ -5200,6 +3504,7 @@ map.on("load", async () => {
   const restored = savedWorkspace && restorePlaygroundSnapshot(savedWorkspace);
   if (!restored) generateFeatures();
   initializePlaygroundHistory();
+  document.documentElement.dataset.playgroundReady = "true";
   if (restored) toast("Previous session restored");
   renderCuratedPatternPreviews().catch((error) => console.error("Pattern previews could not be rendered", error));
 });

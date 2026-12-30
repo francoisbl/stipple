@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const demo = ["index.html", "styles.css", "patterns.js", "app.js"]
+const demo = ["index.html", "styles.css", "patterns.js", "app.js",
+  "map/create-map.js", "ui/panel-resizer.js", "io/vector-import.js",
+  "io/export-controller.js", "state/history.js", "map/pattern-renderer.js",
+  "model/style-adapter.js", "io/vector-readers.js", "io/vector-worker.js"]
   .map((file) => readFileSync(join("demo", file), "utf8"))
   .join("\n");
 const worldDemoSource = readFileSync(join("demo", "data", "world-countries.geojson"), "utf8");
@@ -119,7 +122,7 @@ describe("demo pattern library", () => {
 
   it("keeps MapLibre pattern cross-fading enabled in the workshop", () => {
     const mainMapOptions = demo.match(
-      /const map = new maplibregl\.Map\(\{([\s\S]*?)\n\}\);/,
+      /const map = new maplibregl\.Map\(\{([\s\S]*?)\n\s*\}\);/,
     )?.[1];
     expect(mainMapOptions).toBeDefined();
     expect(mainMapOptions).not.toMatch(/fadeDuration:\s*0/);
@@ -190,7 +193,7 @@ describe("demo pattern library", () => {
     expect(demo).toContain("shpjs@6.2.0");
     expect(demo).toContain("hyparquet@1.27.1");
     expect(demo).toContain("gdal3.js@2.8.1");
-    expect(demo).toMatch(/await import\(SHPJS_URL\)/);
+    expect(demo).toMatch(/await importModule\(SHPJS_URL\)/);
     expect(demo).toMatch(/parquetReadObjects/);
     expect(demo).toMatch(/Gdal\.ogr2ogr/);
   });
@@ -313,9 +316,7 @@ describe("demo pattern library", () => {
     expect(demo).toMatch(/function updateLayersRailAvailability[\s\S]*?designContext === "pattern"[\s\S]*?layersPicker[\s\S]*?closeLayersPicker/);
     expect(demo).not.toContain('id="reloadCatalog"');
     expect(demo).toMatch(/enteringThematicDemo[\s\S]*?sourceMode === "sample"[\s\S]*?setBasemap\("softblue"\)/);
-    expect(demo).toMatch(/const visibility = designContext !== "pattern" \|\| featureId === id \? "none" : "visible"/);
-    expect(demo).toMatch(/const selected = designContext === "pattern" && featureId === id/);
-    expect(demo).toContain('id: `${id}__selection`');
+    expect(demo).toContain('polygonLayers.setSelection(id, designContext === "pattern")');
     expect(demo).toContain('id="designLegendItems"');
     expect(demo).toContain('id="designLegendRemove"');
     expect(demo).toContain('id="designLegendAdd"');
@@ -332,7 +333,7 @@ describe("demo pattern library", () => {
     expect(demo).toMatch(/class="design-legend-actions"[\s\S]*?id="categoryCountInput"[\s\S]*?id="sequenceSteps"[\s\S]*?class="design-legend-stepper"[\s\S]*?id="designLegendItems"/);
     expect(demo).toMatch(/\$\("activeContextLabel"\)\.textContent = designContext === "set"[\s\S]*?\? "Editing:"[\s\S]*?: designContext === "sequence"[\s\S]*?\? "Editing step:"[\s\S]*?: "Pattern:"/);
     expect(demo).toMatch(/function currentPatternSet\(\)[\s\S]*?kind: "pattern-set"[\s\S]*?styleToCanonicalPattern/);
-    expect(demo).toMatch(/designContext === "set"[\s\S]*?\? currentPatternSet\(\)[\s\S]*?designContext === "sequence"[\s\S]*?\? currentGraduatedConfig\(\)[\s\S]*?: styleToCanonicalPattern\(/);
+    expect(demo).toMatch(/getDesignContext\(\) === "set"[\s\S]*?\? currentPatternSet\(\)[\s\S]*?getDesignContext\(\) === "sequence"[\s\S]*?\? currentGraduatedConfig\(\)[\s\S]*?: styleToCanonicalPattern\(/);
     expect(demo).not.toMatch(/designContext === "set"[\s\S]{0,80}(?:quantile|jenks|equal interval)/i);
     expect(demo).toMatch(/const FEATURE_PRESETS = \[[\s\S]*?sample: "wave-lines"[\s\S]*?sample: "grass-tuft"[\s\S]*?pattern: "solid"[\s\S]*?fontFill: \{ on: true/);
     expect(demo).toMatch(/const FEATURE_PRESETS = \[[\s\S]*?patColor: "#0b7f73"[\s\S]*?color: "#a8ddd2", opacity: 0\.98[\s\S]*?patColor: "#d96548", patOpacity: 0\.9/);

@@ -1,6 +1,9 @@
 node_modules/
 _site/
 dist/
+playwright-report/
+test-results/
+artifacts/
 *.log
 .DS_Store
 *.af~lock~

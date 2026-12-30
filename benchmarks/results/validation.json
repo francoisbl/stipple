@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "recordedAt": "2026-12-29T19:35:40.934Z",
+  "node": "v22.22.2",
+  "packageVersion": "0.5.0",
+  "unit": {
+    "command": "npm run validate",
+    "files": 42,
+    "tests": 248,
+    "passed": true
+  },
+  "browsers": {
+    "command": "E2E_EXTERNAL_READERS=1 npx playwright test --reporter=list,json",
+    "startTime": "2026-12-29T19:31:17.791Z",
+    "duration": 147537.393,
+    "expected": 104,
+    "skipped": 4,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "compatibility": {
+    "versions": [
+      "4.7.1",
+      "5.24.1",
+      "6.22.0"
+    ],
+    "chromiumScenariosPerOlderSdk": 13,
+    "archiveIdenticalAcrossPeers": true
+  },
+  "archive": {
+    "filename": "stipple-maplibre-0.5.0.tgz",
+    "size": 87227,
+    "unpackedSize": 388249,
+    "integrity": "sha512-OwxWL6PynO8GB4RSLn1Vy12YdaQDrt32V1yUG/bRew7gnhsBSk4T6LbXu34GGS5/zpuNjcDbg2XWhtx/iOHxDw=="
+  },
+  "audit": {
+    "command": "npm audit --audit-level=moderate",
+    "exitCode": 0,
+    "low": 1,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "acceptedAdvisory": "GHSA-g7r4-m6w7-qqqr"
+  },
+  "notes": [
+    "Local rehearsal from an uncommitted modernization worktree; not an npm publication.",
+    "Strict consumer profile: ESNext/Bundler, skipLibCheck false. MapLibre 5 NodeNext limitation is documented.",
+    "Four skipped browser cases are the non-Chromium duplicate visual/performance samples."
+  ]
+}

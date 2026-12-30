@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Stipple</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any" />
-  <link href="https://unpkg.com/maplibre-gl@6.0.0/dist/maplibre-gl.css" rel="stylesheet" />
+  <link href="https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.css" rel="stylesheet" />
   <!-- Run `npm run build` after editing anything under ../src. The generated
        browser bundle stays local and is not committed. -->
   <script src="../dist/index.global.js?v=0.7.9-accessible-pattern-workflows"></script>
@@ -15,8 +15,11 @@
   <link href="./styles.css?v=0.9.0-history-controls" rel="stylesheet" />
 </head>
 <body>
+  <a class="skip-link" href="#panel">Skip to style editor</a>
+  <a class="skip-link" href="#map">Skip to map</a>
   <div id="app">
     <header class="topbar">
+      <h1 class="sr-only">Stipple pattern editor</h1>
       <div class="topbar-brand">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 18 18" fill="currentColor">
@@ -57,8 +60,8 @@
           <span>Package</span>
         </a>
         <div class="menu" id="resourcesMenu">
-          <button type="button" class="menu-button" id="resourcesMenuButton" aria-haspopup="true" aria-expanded="false">Resources</button>
-          <div class="menu-popover resources-popover" id="resourcesMenuPopover" hidden>
+          <button type="button" class="menu-button" id="resourcesMenuButton" aria-controls="resourcesMenuPopover" aria-expanded="false">Resources</button>
+          <div class="menu-popover resources-popover" id="resourcesMenuPopover" role="region" aria-label="Resources" hidden>
             <a class="menu-item resource-link" href="https://maplibre.org/maplibre-gl-js/docs/examples/add-a-pattern-to-a-polygon/" target="_blank" rel="noopener">
               <strong>Pattern example</strong><small>Add a pattern to a polygon</small>
             </a>
@@ -81,6 +84,7 @@
     </header>
 
     <main class="workspace">
+      <p class="sr-only" id="mapKeyboardHelp">Use arrow keys to pan and plus or minus to zoom. Select polygons using Layers or the symbology legend; edit them in the style editor.</p>
       <nav class="icon-rail" aria-label="Layers, data and basemap">
         <span class="rail-group-label" id="layersRailLabel">Layers</span>
         <div class="layers-picker" id="layersPicker">
@@ -97,6 +101,8 @@
             </div>
             <p class="hint" id="srcHint"></p>
             <table class="feature-table">
+              <caption class="sr-only">Polygons available for editing</caption>
+              <thead class="sr-only"><tr><th scope="col">Number</th><th scope="col">Polygon</th><th scope="col">Selection</th></tr></thead>
               <tbody id="featureTableBody"></tbody>
             </table>
             <p class="drop-note">Drop GeoJSON, GeoPackage or GeoParquet. For Shapefile, use a ZIP or select .shp, .dbf, .shx and .prj together.</p>
@@ -156,7 +162,14 @@
       </nav>
 
       <div class="map-shell">
-        <div id="map"></div>
+        <div id="map" tabindex="-1"></div>
+        <section class="vector-import-progress" id="vectorImportProgress" aria-label="Opening vector data" hidden>
+          <div>
+            <span id="vectorImportStatus" role="status" aria-live="polite">Preparing import…</span>
+            <progress aria-label="Opening vector data"></progress>
+          </div>
+          <button type="button" id="cancelVectorImport">Cancel import</button>
+        </section>
         <div class="vector-drop-overlay" id="vectorDropOverlay">Drop vector data to open</div>
         <section class="design-legend map-legend" id="designLegend" aria-label="Symbology legend" hidden>
           <div class="design-legend-actions" id="designLegendActions">
@@ -216,9 +229,9 @@
         title="Drag to resize the panel · Double-click to reset"
       ></div>
 
-      <section id="panel" class="side-panel pattern-context" aria-label="Polygon style editor">
+      <section id="panel" class="side-panel pattern-context" tabindex="-1" aria-label="Polygon style editor">
         <div class="panel-body" data-panel-body="feature">
-          <nav class="design-context-tabs" id="designContextTabs" aria-label="Design context">
+          <div role="group" class="design-context-tabs" id="designContextTabs" aria-label="Design context">
             <button type="button" class="active" data-design-context="pattern" aria-label="Single pattern">
               <span>Single pattern</span>
             </button>
@@ -228,7 +241,7 @@
             <button type="button" data-design-context="sequence" aria-label="Graduated">
               <span>Graduated</span>
             </button>
-          </nav>
+          </div>
           <section class="sequence-controls" id="sequenceControls" aria-label="Sequence settings" hidden>
             <span class="control-title">Classification</span>
             <div class="sequence-scheme-row">
@@ -242,16 +255,16 @@
               </button>
             </div>
             <div class="sequence-diverging-colours" id="sequenceDivergingColours" hidden>
-              <label>Low hue
+              <label for="sequenceLowColor">Low hue
                 <span class="row tight">
-                  <input type="color" id="sequenceLowColor" value="#2f6fa3" />
-                  <input type="text" id="sequenceLowColorHex" value="#2f6fa3" />
+                  <input type="color" id="sequenceLowColor" aria-label="Low hue" value="#2f6fa3" />
+                  <input type="text" id="sequenceLowColorHex" aria-label="Low hue hex" value="#2f6fa3" />
                 </span>
               </label>
-              <label>High hue
+              <label for="sequenceHighColor">High hue
                 <span class="row tight">
-                  <input type="color" id="sequenceHighColor" value="#b33d52" />
-                  <input type="text" id="sequenceHighColorHex" value="#b33d52" />
+                  <input type="color" id="sequenceHighColor" aria-label="High hue" value="#b33d52" />
+                  <input type="text" id="sequenceHighColorHex" aria-label="High hue hex" value="#b33d52" />
                 </span>
               </label>
             </div>
@@ -271,10 +284,10 @@
               <button type="button" data-sequence-preset="dots" title="Dots · sparse to dense" aria-label="Dots, sparse to dense"><span class="mini-ramp ramp-dots"></span><small>Dots</small></button>
               <button type="button" data-sequence-preset="hatch" title="Hatch · wide to tight" aria-label="Hatch, wide to tight"><span class="mini-ramp ramp-hatch"></span><small>Hatch</small></button>
               <button type="button" data-sequence-preset="dashed" title="Dashed lines · wide to tight" aria-label="Dashed lines, wide to tight"><span class="mini-ramp ramp-dashed"></span><small>Dashed</small></button>
-              <button type="button" data-sequence-preset="crosshatch" title="Crosshatch · light to dense" aria-label="Crosshatch, light to dense"><span class="mini-ramp ramp-cross"></span><small>Cross</small></button>
+              <button type="button" data-sequence-preset="crosshatch" title="Crosshatch · light to dense" aria-label="Cross, light to dense"><span class="mini-ramp ramp-cross"></span><small>Cross</small></button>
               <button type="button" data-sequence-preset="grid" title="Grid · coarse to fine" aria-label="Grid, coarse to fine"><span class="mini-ramp ramp-grid"></span><small>Grid</small></button>
               <button type="button" data-sequence-preset="zigzag" title="Zigzag · wide to tight" aria-label="Zigzag, wide to tight"><span class="mini-ramp ramp-zigzag">⌁⌁</span><small>Zigzag</small></button>
-              <button type="button" data-sequence-preset="wave" title="Waves · wide to tight" aria-label="Waves, wide to tight"><span class="mini-ramp ramp-wave">∿∿</span><small>Wave</small></button>
+              <button type="button" data-sequence-preset="wave" title="Waves · wide to tight" aria-label="Wave, wide to tight"><span class="mini-ramp ramp-wave">∿∿</span><small>Wave</small></button>
               <button type="button" data-sequence-preset="squares" title="Squares · sparse to dense" aria-label="Squares, sparse to dense"><span class="mini-ramp ramp-squares">■ · ■</span><small>Squares</small></button>
               <button type="button" data-sequence-preset="diamonds" title="Diamonds · sparse to dense" aria-label="Diamonds, sparse to dense"><span class="mini-ramp ramp-diamonds">◆ · ◆</span><small>Diamonds</small></button>
               <button type="button" data-sequence-preset="crosses" title="Crosses · sparse to dense" aria-label="Crosses, sparse to dense"><span class="mini-ramp ramp-marks">+ · +</span><small>Crosses</small></button>
@@ -289,10 +302,10 @@
             <button type="button" class="sequence-customize-toggle" id="sequenceCustomizeToggle" aria-expanded="false">Style all classes</button>
             <p class="sequence-global-style-note" id="sequenceGlobalStyleNote" hidden>Global styling · progression stays intact.</p>
           </section>
-          <nav class="tool-tabs" id="toolTabs" aria-label="Style sections">
+          <div role="group" class="tool-tabs" id="toolTabs" aria-label="Style sections">
             <button type="button" class="tool-tab active" data-tool="fill">Pattern</button>
             <button type="button" class="tool-tab" data-tool="appearance">Background &amp; outline</button>
-          </nav>
+          </div>
           <div class="dock-context">
             <canvas id="activePatternSwatch" class="active-pattern-swatch" width="64" height="40" aria-hidden="true"></canvas>
             <span id="activeContextLabel">Pattern:</span>
@@ -310,10 +323,10 @@
                     <button type="button" class="pill pattern-family-tile" data-pattern-family="solid" data-p="solid" title="Solid fill" aria-label="Solid fill"><span class="pattern-family-preview preview-solid"></span><small>Solid</small></button>
                     <button type="button" class="pill pattern-family-tile" data-pattern-family="dots" data-p="dots" title="Regular dots" aria-label="Regular dots"><span class="pattern-family-preview preview-dots"></span><small>Dots</small></button>
                     <button type="button" class="pill pattern-family-tile" data-pattern-family="stipple" data-p="stipple" title="Irregular stipple" aria-label="Irregular stipple"><span class="pattern-family-preview preview-stipple"><svg viewBox="0 0 72 34" aria-hidden="true"><circle cx="6" cy="6" r="1.05"/><circle cx="15" cy="10" r="1.05"/><circle cx="24" cy="4" r="1.05"/><circle cx="34" cy="8" r="1.05"/><circle cx="44" cy="4" r="1.05"/><circle cx="54" cy="10" r="1.05"/><circle cx="65" cy="5" r="1.05"/><circle cx="9" cy="18" r="1.05"/><circle cx="20" cy="15" r="1.05"/><circle cx="29" cy="21" r="1.05"/><circle cx="39" cy="15" r="1.05"/><circle cx="49" cy="20" r="1.05"/><circle cx="60" cy="16" r="1.05"/><circle cx="68" cy="22" r="1.05"/><circle cx="4" cy="28" r="1.05"/><circle cx="15" cy="25" r="1.05"/><circle cx="24" cy="30" r="1.05"/><circle cx="37" cy="27" r="1.05"/><circle cx="48" cy="30" r="1.05"/><circle cx="58" cy="26" r="1.05"/><circle cx="68" cy="31" r="1.05"/></svg></span><small>Stipple</small></button>
-                    <button type="button" class="pill pattern-family-tile" data-pattern-family="lines" data-p="hachures" title="Line patterns" aria-label="Line patterns"><span class="pattern-family-preview preview-lines"></span><small>Lines</small></button>
+                    <button type="button" class="pill pattern-family-tile" data-pattern-family="lines" data-p="hachures" title="Line patterns" aria-label="Line patterns"><span class="pattern-family-preview preview-lines"></span><small>Line patterns</small></button>
                     <button type="button" class="pill pattern-family-tile" data-pattern-family="grid" data-p="grid" title="Grid" aria-label="Grid"><span class="pattern-family-preview preview-grid"></span><small>Grid</small></button>
                     <button type="button" class="pill pattern-family-tile" data-pattern-family="marks" data-cartographic-preset="squares" title="Geometric marks" aria-label="Geometric marks"><span class="pattern-family-preview preview-marks"><svg viewBox="0 0 72 24" aria-hidden="true"><path d="M10 6v12M4 12h12M30 6l12 12M42 6 30 18"/><path class="mark-diamond" d="m60 5 7 7-7 7-7-7Z"/></svg></span><small>Marks</small></button>
-                    <button type="button" class="pill pattern-family-tile" data-pattern-family="text" id="fontModePill" title="Repeated text" aria-label="Repeated text"><span class="pattern-family-preview preview-text">Aa</span><small>Text</small></button>
+                    <button type="button" class="pill pattern-family-tile" data-pattern-family="text" id="fontModePill" title="Repeated text" aria-label="Repeated text"><span class="pattern-family-preview preview-text" aria-hidden="true"><svg viewBox="0 0 72 34" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 28 8-22 8 22M17 20h10M49 28V15m0 7c0-9-13-9-13 0s13 9 13 0Z" /></svg></span><small>Repeated text</small></button>
                     <button type="button" class="pill pattern-family-tile svg-mode-pill" data-pattern-family="svg" id="svgModePill" title="SVG motifs" aria-label="SVG motifs" aria-expanded="false" aria-controls="motifBrowserSection"><span class="pattern-family-preview preview-svg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4V20.5H6Z"/><path d="M14 3.5v4h4M10.5 11l-2 2 2 2M13.5 11l2 2-2 2"/></svg></span><small>SVG</small></button>
                   </div>
                   <div class="pattern-subtype-panel" data-pattern-subtypes="lines" hidden>
@@ -350,7 +363,7 @@
                       </div>
                       <textarea id="svgFillCustomText" aria-label="SVG markup" placeholder="<svg>...</svg>"></textarea>
                       <div class="custom-svg-actions">
-                        <label class="custom-svg-file-button" for="svgFillCustomFile">Choose SVG file</label>
+                        <button type="button" class="custom-svg-file-button" id="chooseSvgFile">Choose SVG file</button>
                         <input type="file" id="svgFillCustomFile" accept=".svg,image/svg+xml" hidden />
                         <button class="action ghost" id="svgFillCustomApply">Use this SVG</button>
                       </div>
@@ -376,24 +389,24 @@
                 </div>
                 <div class="colour-opacity-grid">
                   <div>
-                    <label>Colour</label>
+                    <label for="patColor">Colour</label>
                     <div class="row tight">
-                      <input type="color" id="patColor" value="#2c6a5b" style="flex:0 0 auto" />
-                      <input type="text" id="patColorHex" value="#2c6a5b" />
+                      <input type="color" id="patColor" aria-label="Pattern colour" value="#2c6a5b" style="flex:0 0 auto" />
+                      <input type="text" id="patColorHex" aria-label="Pattern colour hex" value="#2c6a5b" />
                     </div>
                   </div>
                   <div id="opacityControl">
-                    <label>Opacity <span class="val" id="patOpacityVal">1.00</span></label>
+                    <label for="patOpacity">Opacity <span class="val" id="patOpacityVal">1.00</span></label>
                     <input type="range" id="patOpacity" min="0" max="1" step="0.05" value="1" />
                   </div>
                 </div>
                 <div class="parameter-group" id="scaleControl">
                   <div id="weightControl">
-                    <label><span id="weightLabel">Line weight</span> <span class="val" id="weightVal">2.00 px</span></label>
+                    <label for="weight"><span id="weightLabel">Line weight</span> <span class="val" id="weightVal">2.00 px</span></label>
                     <input type="range" id="weight" min="0.1" max="12" step="0.05" value="2" />
                   </div>
                   <div id="tileControl">
-                    <label><span id="tileLabel">Spacing</span> <span class="val" id="tileVal">33 px</span></label>
+                    <label for="tile"><span id="tileLabel">Spacing</span> <span class="val" id="tileVal">33 px</span></label>
                     <input type="range" id="tile" min="3" max="72" step="1" value="33" />
                   </div>
                 </div>
@@ -411,7 +424,7 @@
                       <button type="button" data-geometric-scale-mode="map">Ground scale</button>
                     </div>
                     <div id="geometricReferenceZoomControl" class="parameter-group is-disabled">
-                      <label>Reference zoom <span class="val" id="geometricReferenceZoomVal">z12</span></label>
+                      <label for="geometricReferenceZoom">Reference zoom <span class="val" id="geometricReferenceZoomVal">z12</span></label>
                       <input type="range" id="geometricReferenceZoom" min="0" max="22" step="1" value="12" disabled />
                       <button type="button" class="action ghost scale-reference-action" id="geometricUseCurrentZoom" disabled>Use current zoom</button>
                     </div>
@@ -432,12 +445,12 @@
           <fieldset id="fontFillFieldset">
             <legend>Font pattern</legend>
             <div class="font-inspector-tabs" id="fontInspectorTabs" role="tablist" aria-label="Font settings">
-              <button type="button" class="font-inspector-tab active" role="tab" aria-selected="true" data-font-section-tab="type">Text &amp; type</button>
-              <button type="button" class="font-inspector-tab" role="tab" aria-selected="false" data-font-section-tab="spacing">Spacing</button>
-              <button type="button" class="font-inspector-tab" role="tab" aria-selected="false" data-font-section-tab="layout">Layout</button>
+              <button type="button" class="font-inspector-tab active" role="tab" aria-selected="true" id="font-tab-type" aria-controls="font-panel-type" tabindex="0" data-font-section-tab="type">Text &amp; type</button>
+              <button type="button" class="font-inspector-tab" role="tab" aria-selected="false" id="font-tab-spacing" aria-controls="font-panel-spacing" tabindex="-1" data-font-section-tab="spacing">Spacing</button>
+              <button type="button" class="font-inspector-tab" role="tab" aria-selected="false" id="font-tab-layout" aria-controls="font-panel-layout" tabindex="-1" data-font-section-tab="layout">Layout</button>
             </div>
             <div class="font-layout" data-font-options>
-              <section class="font-section active" role="tabpanel" data-font-section="type">
+              <section class="font-section active" role="tabpanel" id="font-panel-type" aria-labelledby="font-tab-type" data-font-section="type">
                 <label style="margin-top:0" for="fontText">Text</label>
                 <input type="text" id="fontText" value="A" maxlength="16" autocomplete="off" spellcheck="false" />
                 <label for="fontFamily">Typeface</label>
@@ -466,18 +479,18 @@
                   </div>
                 </div>
               </section>
-              <section class="font-section" role="tabpanel" data-font-section="spacing">
-                <label style="margin-top:0">Font size <span class="val" id="fontSizeVal">18 px</span></label>
+              <section class="font-section" role="tabpanel" id="font-panel-spacing" aria-labelledby="font-tab-spacing" hidden data-font-section="spacing">
+                <label style="margin-top:0" for="fontSize">Font size <span class="val" id="fontSizeVal">18 px</span></label>
                 <input type="range" id="fontSize" min="8" max="64" step="1" value="18" />
-                <label>Letter spacing <span class="val" id="fontLetterSpacingVal">0 px</span></label>
+                <label for="fontLetterSpacing">Letter spacing <span class="val" id="fontLetterSpacingVal">0 px</span></label>
                 <input type="range" id="fontLetterSpacing" min="-2" max="20" step="1" value="0" />
-                <label>Horizontal gap <span class="val" id="fontHorizontalSpacingVal">26 px</span></label>
+                <label for="fontHorizontalSpacing">Horizontal gap <span class="val" id="fontHorizontalSpacingVal">26 px</span></label>
                 <input type="range" id="fontHorizontalSpacing" min="0" max="72" step="1" value="26" />
-                <label>Row gap <span class="val" id="fontVerticalSpacingVal">22 px</span></label>
+                <label for="fontVerticalSpacing">Row gap <span class="val" id="fontVerticalSpacingVal">22 px</span></label>
                 <input type="range" id="fontVerticalSpacing" min="0" max="72" step="1" value="22" />
               </section>
-              <section class="font-section" role="tabpanel" data-font-section="layout">
-                <label style="margin-top:0">Rotation <span class="val" id="fontRotationVal">0°</span></label>
+              <section class="font-section" role="tabpanel" id="font-panel-layout" aria-labelledby="font-tab-layout" hidden data-font-section="layout">
+                <label style="margin-top:0" for="fontRotation">Rotation <span class="val" id="fontRotationVal">0°</span></label>
                 <input type="range" id="fontRotation" min="-90" max="90" step="5" value="0" />
                 <label>Rows</label>
                 <div class="seg two-up" id="fontLayoutSeg">
@@ -490,7 +503,7 @@
                   <button type="button" data-font-scale-mode="map">Ground scale</button>
                 </div>
                 <div id="fontReferenceZoomControl" class="parameter-group is-disabled">
-                  <label>Reference zoom <span class="val" id="fontReferenceZoomVal">z12</span></label>
+                  <label for="fontReferenceZoom">Reference zoom <span class="val" id="fontReferenceZoomVal">z12</span></label>
                   <input type="range" id="fontReferenceZoom" min="0" max="22" step="1" value="12" disabled />
                   <button type="button" class="action ghost scale-reference-action" id="fontUseCurrentZoom" disabled>Use current zoom</button>
                 </div>
@@ -506,39 +519,39 @@
             <div class="svg-inspector-head">
               <p class="selected-motif">Editing: <span id="activeMotifLabel">Grass tuft</span></p>
               <div class="svg-inspector-tabs" id="svgInspectorTabs" role="tablist" aria-label="Motif settings">
-                <button type="button" class="svg-inspector-tab active" role="tab" aria-selected="true" data-svg-section-tab="appearance">Appearance</button>
-                <button type="button" class="svg-inspector-tab" role="tab" aria-selected="false" data-svg-section-tab="placement">Placement</button>
-                <button type="button" class="svg-inspector-tab" role="tab" aria-selected="false" data-svg-section-tab="scale">Scale &amp; edge</button>
+                <button type="button" class="svg-inspector-tab active" role="tab" aria-selected="true" id="svg-tab-appearance" aria-controls="svg-panel-appearance" tabindex="0" data-svg-section-tab="appearance">Appearance</button>
+                <button type="button" class="svg-inspector-tab" role="tab" aria-selected="false" id="svg-tab-placement" aria-controls="svg-panel-placement" tabindex="-1" data-svg-section-tab="placement">Placement</button>
+                <button type="button" class="svg-inspector-tab" role="tab" aria-selected="false" id="svg-tab-scale" aria-controls="svg-panel-scale" tabindex="-1" data-svg-section-tab="scale">Scale &amp; edge</button>
               </div>
             </div>
             <div class="svg-layout">
               <input type="checkbox" id="svgFillToggle" hidden />
 
-              <section class="svg-section active" data-svg-section="appearance" data-svg-options>
+              <section class="svg-section active" role="tabpanel" id="svg-panel-appearance" aria-labelledby="svg-tab-appearance" data-svg-section="appearance" data-svg-options>
                 <div class="svg-section-column">
                   <div class="svg-appearance-row">
                     <div id="svgBuiltInColor" class="parameter-group">
-                      <label style="margin-top:0">Motif colour</label>
+                      <label style="margin-top:0" for="svgPatColor">Motif colour</label>
                       <div class="row tight">
-                        <input type="color" id="svgPatColor" value="#2c6a5b" style="flex:0 0 auto" />
-                        <input type="text" id="svgPatColorHex" value="#2c6a5b" />
+                        <input type="color" id="svgPatColor" aria-label="Motif colour" value="#2c6a5b" style="flex:0 0 auto" />
+                        <input type="text" id="svgPatColorHex" aria-label="Motif colour hex" value="#2c6a5b" />
                       </div>
                     </div>
                     <div>
-                      <label style="margin-top:0">Opacity <span class="val" id="svgPatOpacityVal">1.00</span></label>
+                      <label style="margin-top:0" for="svgPatOpacity">Opacity <span class="val" id="svgPatOpacityVal">1.00</span></label>
                       <input type="range" id="svgPatOpacity" min="0" max="1" step="0.05" value="1" />
                     </div>
                   </div>
                 </div>
                 <div class="svg-section-column">
-                  <label style="margin-top:0">Visual size <span class="val" id="svgVisualSizeVal">14 px</span></label>
+                  <label style="margin-top:0" for="svgVisualSize">Visual size <span class="val" id="svgVisualSizeVal">14 px</span></label>
                   <input type="range" id="svgVisualSize" min="8" max="60" step="1" value="14" />
-                  <label>Spacing <span class="val" id="svgSpacingVal">20 px</span></label>
+                  <label for="svgSpacing">Spacing <span class="val" id="svgSpacingVal">20 px</span></label>
                   <input type="range" id="svgSpacing" min="16" max="140" step="1" value="20" />
                 </div>
               </section>
 
-              <section class="svg-section" data-svg-section="placement" data-svg-options>
+              <section class="svg-section" role="tabpanel" id="svg-panel-placement" aria-labelledby="svg-tab-placement" hidden data-svg-section="placement" data-svg-options>
                 <div class="svg-section-column">
                   <label style="margin-top:0">Distribution</label>
                   <div class="seg" id="svgDistributionSeg">
@@ -547,25 +560,25 @@
                     <button type="button" data-distribution="natural">Natural</button>
                   </div>
                   <div id="svgMinSpacingControl" class="parameter-group is-disabled">
-                    <label>Minimum gap <span class="val" id="svgMinSpacingVal">4 px</span></label>
+                    <label for="svgMinSpacing">Minimum gap <span class="val" id="svgMinSpacingVal">4 px</span></label>
                     <input type="range" id="svgMinSpacing" min="0" max="24" step="1" value="4" disabled />
                   </div>
-                  <label>Seed</label>
+                  <label for="svgSeed">Seed</label>
                   <input type="text" id="svgSeed" value="1" />
                 </div>
                 <div class="svg-section-column">
                   <div id="svgPositionJitterControl" class="parameter-group">
-                    <label style="margin-top:0">Position variation <span class="val" id="svgPosJitterVal">±0.15</span></label>
+                    <label style="margin-top:0" for="svgPosJitter">Position variation <span class="val" id="svgPosJitterVal">±0.15</span></label>
                     <input type="range" id="svgPosJitter" min="0" max="0.65" step="0.05" value="0.15" />
                   </div>
-                  <label>Rotation jitter <span class="val" id="svgRotJitterVal">±0°</span></label>
+                  <label for="svgRotJitter">Rotation jitter <span class="val" id="svgRotJitterVal">±0°</span></label>
                   <input type="range" id="svgRotJitter" min="0" max="90" step="1" value="0" />
-                  <label>Scale jitter <span class="val" id="svgScaleJitterVal">±0.00</span></label>
+                  <label for="svgScaleJitter">Scale jitter <span class="val" id="svgScaleJitterVal">±0.00</span></label>
                   <input type="range" id="svgScaleJitter" min="0" max="0.5" step="0.05" value="0" />
                 </div>
               </section>
 
-              <section class="svg-section" data-svg-section="scale" data-svg-options>
+              <section class="svg-section" role="tabpanel" id="svg-panel-scale" aria-labelledby="svg-tab-scale" hidden data-svg-section="scale" data-svg-options>
                 <div class="svg-section-column">
                   <label style="margin-top:0">At the boundary</label>
                   <div class="seg boundary-mode-seg" id="svgBoundarySeg">
@@ -583,7 +596,7 @@
                       <button type="button" data-scale-mode="map">Ground scale</button>
                     </div>
                     <div id="svgReferenceZoomControl" class="parameter-group is-disabled">
-                      <label>Reference zoom <span class="val" id="svgReferenceZoomVal">z12</span></label>
+                      <label for="svgReferenceZoom">Reference zoom <span class="val" id="svgReferenceZoomVal">z12</span></label>
                       <input type="range" id="svgReferenceZoom" min="0" max="22" step="1" value="12" disabled />
                       <button type="button" class="action ghost scale-reference-action" id="svgUseCurrentZoom" disabled>Use current zoom</button>
                     </div>
@@ -600,15 +613,15 @@
             <fieldset id="bgFieldset">
               <legend>Fill backdrop</legend>
               <div class="switch">
-                <label style="margin:0">Enable background</label>
+                <label style="margin:0" for="bgToggle">Enable background</label>
                 <input type="checkbox" id="bgToggle" checked />
               </div>
               <div data-bg-options>
                 <div class="row tight" style="margin-top:8px">
-                  <input type="color" id="bgColor" value="#dce8e3" style="flex:0 0 auto" />
-                  <input type="text" id="bgColorHex" value="#dce8e3" />
+                  <input type="color" id="bgColor" aria-label="Background colour" value="#dce8e3" style="flex:0 0 auto" />
+                  <input type="text" id="bgColorHex" aria-label="Background colour hex" value="#dce8e3" />
                 </div>
-                <label>Background opacity <span class="val" id="bgOpacityVal">0.35</span></label>
+                <label for="bgOpacity">Background opacity <span class="val" id="bgOpacityVal">0.35</span></label>
                 <input type="range" id="bgOpacity" min="0" max="1" step="0.05" value="0.35" />
               </div>
             </fieldset>
@@ -616,15 +629,15 @@
             <fieldset>
               <legend>Boundary</legend>
               <div class="switch">
-                <label style="margin:0">Enable outline</label>
+                <label style="margin:0" for="lineToggle">Enable outline</label>
                 <input type="checkbox" id="lineToggle" checked />
               </div>
               <div data-line-options>
                 <div class="row tight" style="margin-top:8px">
-                  <input type="color" id="lineColor" value="#234c46" style="flex:0 0 auto" />
-                  <input type="text" id="lineColorHex" value="#234c46" />
+                  <input type="color" id="lineColor" aria-label="Outline colour" value="#234c46" style="flex:0 0 auto" />
+                  <input type="text" id="lineColorHex" aria-label="Outline colour hex" value="#234c46" />
                 </div>
-                <label>Width <span class="val" id="lineWidthVal">1.50 px</span></label>
+                <label for="lineWidth">Width <span class="val" id="lineWidthVal">1.50 px</span></label>
                 <input type="range" id="lineWidth" min="0.1" max="6" step="0.1" value="1.5" />
                 <label>Dash style</label>
                 <div class="seg" id="dashSeg">
@@ -632,7 +645,7 @@
                   <button data-d="dotted">Dotted</button>
                   <button data-d="dashdot">Dash-dot</button>
                 </div>
-                <label>Custom dasharray</label>
+                <label for="dashInput">Custom dasharray</label>
                 <input type="text" id="dashInput" value="" placeholder="e.g. 2 4" />
               </div>
             </fieldset>
@@ -641,7 +654,7 @@
 
         </div>
 
-        <div class="export-drawer" id="exportDrawer" hidden>
+        <div class="export-drawer" id="exportDrawer" role="region" aria-label="Export options" hidden>
           <div class="export-drawer-head">
             <span class="control-title" style="margin:0">Export</span>
             <button type="button" class="export-drawer-close" id="exportDrawerClose" aria-label="Close export options">&times;</button>
@@ -654,6 +667,10 @@
             <span class="export-option-title">Download JSON + PNG</span>
             <span class="export-option-desc">Style layers, rendered pattern PNGs, and an integration helper, as a .zip.</span>
           </button>
+          <button type="button" class="export-option" id="downloadSpriteBtn">
+            <span class="export-option-title">Download MapLibre sprite</span>
+            <span class="export-option-desc">PNG atlas + JSON index at 1×/2×, with a complete example style.</span>
+          </button>
           <div class="menu-separator"></div>
           <button type="button" class="export-option" id="copyConfigBtn">
             <span class="export-option-title">Copy configuration</span>
@@ -663,7 +680,7 @@
             <span class="export-option-title">Load configuration</span>
             <span class="export-option-desc">Restore a canonical configuration or a legacy playground preset.</span>
           </button>
-          <textarea id="ioArea" class="menu-output" placeholder="Exported style or preset JSON appears here."></textarea>
+          <textarea id="ioArea" aria-label="Configuration or integration code" class="menu-output" placeholder="Exported style or preset JSON appears here."></textarea>
         </div>
         <button type="button" class="export-footer-btn" id="exportFooterBtn" aria-expanded="false" aria-controls="exportDrawer">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -674,10 +691,11 @@
       </section>
     </main>
   </div>
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div class="sr-only" id="selectionStatus" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="./zip.js"></script>
   <script type="module">
-    import * as maplibregl from "https://unpkg.com/maplibre-gl@6.0.0/dist/maplibre-gl.mjs";
+    import * as maplibregl from "https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.mjs";
     window.maplibregl = maplibregl;
     const patterns = document.createElement("script");
     patterns.src = "./patterns.js?v=0.1.0-simple-fish";

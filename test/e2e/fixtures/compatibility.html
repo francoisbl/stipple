@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stipple MapLibre compatibility</title>
+  <link rel="stylesheet" href="/node_modules/maplibre-gl/dist/maplibre-gl.css" />
+  <style>
+    html, body, #map { width: 100%; height: 100%; margin: 0; }
+    #status { position: fixed; z-index: 1; padding: 4px; background: white; }
+  </style>
+</head>
+<body>
+  <output id="status">loading</output>
+  <div id="map"></div>
+  <script type="module">
+    import { addPatternFill } from "/dist/index.js";
+
+    const status = document.querySelector("#status");
+    const manifest = await fetch("/node_modules/maplibre-gl/package.json").then((response) => response.json());
+    const major = Number.parseInt(manifest.version, 10);
+    const maplibregl = major >= 6
+      ? await import("/node_modules/maplibre-gl/dist/maplibre-gl.mjs")
+      : await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/node_modules/maplibre-gl/dist/maplibre-gl.js";
+        script.addEventListener("load", () => resolve(window.maplibregl), { once: true });
+        script.addEventListener("error", () => reject(new Error("MapLibre browser bundle could not be loaded")), { once: true });
+        document.head.appendChild(script);
+      });
+    const map = new maplibregl.Map({
+      container: "map",
+      center: [4.35, 50.85],
+      zoom: 8,
+      style: { version: 8, sources: {}, layers: [] },
+    });
+
+    map.once("load", async () => {
+      try {
+        map.addSource("polygons", {
+          type: "geojson",
+          data: {
+            type: "FeatureCollection",
+            features: [{
+              type: "Feature",
+              properties: {},
+              geometry: {
+                type: "Polygon",
+                coordinates: [[[4.1, 50.7], [4.6, 50.7], [4.6, 51], [4.1, 51], [4.1, 50.7]]],
+              },
+            }],
+          },
+        });
+        await addPatternFill(map, {
+          sourceId: "polygons",
+          pattern: {
+            layers: [{
+              id: "<source>__pattern",
+              type: "fill",
+              source: "<source>",
+              paint: { "fill-pattern": "compat-pattern" },
+              metadata: {
+                "maplibre-pattern-fills:v1": {
+                  imageId: "compat-pattern",
+                  definition: {
+                    kind: "geometric",
+                    pattern: "hachures",
+                    size: 24,
+                    color: "#1f4e79",
+                    weight: 2,
+                    angle: 45,
+                  },
+                },
+              },
+            }],
+          },
+        });
+        const runtimeVersion = maplibregl.getVersion?.() ?? maplibregl.version ?? manifest.version;
+        window.__stippleCompatibility = {
+          imageInstalled: map.hasImage("compat-pattern"),
+          layerInstalled: Boolean(map.getLayer("polygons__pattern")),
+          packageVersion: manifest.version,
+          runtimeVersion,
+        };
+        status.textContent = "ready";
+        requestAnimationFrame(() => map.remove());
+      } catch (error) {
+        console.error(error);
+        status.textContent = "failed";
+      }
+    });
+  </script>
+</body>
+</html>
