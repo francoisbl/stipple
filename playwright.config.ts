@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const compatibilityOnly = process.env.E2E_SKIP_PAGES === "1";
+const linuxCI = Boolean(process.env.CI) && process.platform === "linux";
 
 export default defineConfig({
   testDir: "./test/e2e",
@@ -9,6 +10,7 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
+  maxFailures: process.env.CI ? 1 : 0,
   workers: 1,
   timeout: 30_000,
   globalTimeout: process.env.CI ? 15 * 60_000 : undefined,
@@ -33,7 +35,9 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"], launchOptions: {
+    // Firefox needs an X display for WebGL on Linux CI. The workflows provide
+    // Xvfb; local macOS runs retain Playwright's ordinary headless mode.
+    { name: "firefox", use: { ...devices["Desktop Firefox"], headless: !linuxCI, launchOptions: {
       firefoxUserPrefs: { "accessibility.tabfocus": 7 },
     } } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },

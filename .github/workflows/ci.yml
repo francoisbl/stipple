@@ -32,7 +32,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run test:e2e
+      - name: Check real MapLibre rendering before the browser suite
+        run: xvfb-run --auto-servernum npx playwright test test/e2e/compatibility.spec.ts --project=firefox --project=webkit
+      - run: xvfb-run --auto-servernum npm run test:e2e
       - run: npm run test:package -- --browser
       - uses: actions/upload-artifact@v5
         if: ${{ !cancelled() }}

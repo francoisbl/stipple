@@ -20,7 +20,11 @@ test("installs a real pattern with the selected MapLibre major", async ({ page }
 
   await page.goto("/test/e2e/fixtures/compatibility.html");
   const status = page.locator("#status");
-  await expect(status).toHaveText(/ready|failed/, { timeout: 15_000 });
+  try {
+    await expect(status).toHaveText(/ready|failed/, { timeout: 15_000 });
+  } catch (error) {
+    throw new Error(`${error}\nBrowser errors during startup:\n${errors.join("\n") || "(none captured)"}`);
+  }
   expect(await status.textContent(), errors.join("\n")).toBe("ready");
   const result = await page.evaluate(() => (
     window as typeof window & {

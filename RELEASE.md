@@ -40,6 +40,11 @@ generated document/worker CSP; accessibility tests run axe without exclusions.
 Human assistive-technology/native zoom checks are separately documented in
 [ACCESSIBILITY.md](./demo/ACCESSIBILITY.md), not claimed as automated certification.
 
+Linux CI runs Firefox with an X display under `xvfb-run` so its real WebGL
+context can initialize. Both CI and publication first check a real MapLibre
+installation on Firefox/WebKit, then run the full suite. CI stops after the
+first failed case (including its configured retry) and retains failure traces.
+
 The compatibility CI job runs Chromium with MapLibre 4.7.1, 5.24.1 and 6.22.0,
 including runtime installation, modern API fallbacks, direct sprite consumption
 and the packed package. The editor remains on bundled 6.22.0 during SDK matrix
