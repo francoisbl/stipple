@@ -167,10 +167,6 @@ test("keeps focus and state consistent in popovers and polygon selection", async
   await page.keyboard.press("Escape");
   await expect(page.locator("#exportFooterBtn")).toBeFocused();
   await expect(page.locator("#exportDrawer")).toBeHidden();
-  await page.locator("#exportFooterBtn").click();
-  await expect(page.locator("#exportDrawer")).toBeVisible();
-  await page.locator("#exportFooterBtn").click();
-  await expect(page.locator("#exportDrawer")).toBeHidden();
   await tabTo(page, "#panelResizer");
   const width = Number(await page.locator("#panelResizer").getAttribute("aria-valuenow"));
   await page.keyboard.press("ArrowLeft");
@@ -179,6 +175,12 @@ test("keeps focus and state consistent in popovers and polygon selection", async
   await page.keyboard.press("Enter");
   await expect(page.locator("#polygonCount")).toHaveText("1 polygon");
   await expect(page.locator("#designLegendAdd")).toBeFocused();
+  // Keep the keyboard sequence continuous. WebKit GTK can retain a mouse
+  // click's sequential-navigation starting point after closing a popover.
+  await page.locator("#exportFooterBtn").click();
+  await expect(page.locator("#exportDrawer")).toBeVisible();
+  await page.locator("#exportFooterBtn").click();
+  await expect(page.locator("#exportDrawer")).toBeHidden();
   expect(violations).toEqual([]);
 });
 

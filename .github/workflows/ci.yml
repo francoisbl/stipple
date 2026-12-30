@@ -24,6 +24,10 @@ jobs:
 
   browsers:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,13 +35,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Check real MapLibre rendering before the browser suite
-        run: xvfb-run --auto-servernum npx playwright test test/e2e/compatibility.spec.ts --project=firefox --project=webkit
-      - run: xvfb-run --auto-servernum npm run test:e2e
+        run: xvfb-run --auto-servernum npx playwright test test/e2e/compatibility.spec.ts --project=${{ matrix.browser }}
+      - run: xvfb-run --auto-servernum npm run test:e2e -- --project=${{ matrix.browser }}
       - run: npm run test:package -- --browser
+        if: matrix.browser == 'chromium'
       - uses: actions/upload-artifact@v5
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.browser == 'chromium' }}
         with:
           name: verified-npm-package
           path: artifacts/package/
@@ -45,7 +50,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: playwright-report/
           retention-days: 14
 
