@@ -60,6 +60,9 @@ export function createSharedPolygonStore(map) {
   function ensureSource() {
     if (map.getSource(POLYGON_SOURCE_ID)) return;
     map.addSource(POLYGON_SOURCE_ID, {
+      // Preserve the editor's string IDs through GeoJSON tiling so feature
+      // state addresses the same polygon that MapLibre actually renders.
+      promoteId: FEATURE_ID_PROPERTY,
       type: "geojson", data: { type: "FeatureCollection", features: [] },
     });
     map.addLayer({ id: OVERLAYS[0], type: "fill", source: POLYGON_SOURCE_ID,

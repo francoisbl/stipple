@@ -36,6 +36,7 @@ describe("shared polygon rendering", () => {
     expect(app.sources.size).toBe(1);
     expect(app.layers.size).toBe(4);
     const source = app.sources.values().next().value;
+    expect(source.promoteId).toBe(FEATURE_ID_PROPERTY);
     expect(source.setData).toHaveBeenCalledTimes(1);
     const data = source.setData.mock.calls[0][0];
     expect(data.features).toHaveLength(64);
