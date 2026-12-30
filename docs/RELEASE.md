@@ -9,7 +9,7 @@ its installed-archive checks are recorded in `artifacts/package/report.json`.
 The version was absent from the public npm registry during preparation.
 
 Preparation does not publish to npm, create/push a tag or deploy Pages.
-The manual [publication workflow](./.github/workflows/publish.yml) performs
+The manual [publication workflow](../.github/workflows/publish.yml) performs
 those npm checks again from the matching release tag before publishing its
 verified archive. Pages deployment remains a separate operation.
 
@@ -41,7 +41,7 @@ the regular browser suite keeps ordinary editor checks independent of reader
 CDNs. Deployment tests apply a
 generated document/worker CSP; accessibility tests run axe without exclusions.
 Human assistive-technology/native zoom checks are separately documented in
-[ACCESSIBILITY.md](./demo/ACCESSIBILITY.md), not claimed as automated certification.
+[ACCESSIBILITY.md](../demo/ACCESSIBILITY.md), not claimed as automated certification.
 
 Linux CI runs Firefox with an X display under `xvfb-run` so its real WebGL
 context can initialize. Both CI and publication first check a real MapLibre
@@ -83,7 +83,7 @@ MapLibre remains a peer, with no production npm dependencies added by this work.
 
 ### Release candidate 0.6.0
 
-The versioned [candidate record](./benchmarks/results/release-0.6.0.json)
+The versioned [candidate record](../benchmarks/results/release-0.6.0.json)
 records checks performed after the version bump, separately from the earlier
 SDK compatibility rehearsal. The generated `artifacts/package/report.json`
 describes the exact archive currently on disk. Rebuilding after any change to
@@ -101,7 +101,7 @@ published files requires repeating the archive check and publication dry run.
 
 ### Earlier modernization rehearsal (development version 0.5.0)
 
-The [verification record](./benchmarks/results/validation.json) records the
+The [verification record](../benchmarks/results/validation.json) records the
 earlier local run from the uncommitted modernization worktree:
 
 | Check | Result |
@@ -113,23 +113,24 @@ earlier local run from the uncommitted modernization worktree:
 | npm audit at moderate threshold | Passed; one accepted low advisory |
 
 Archive size: 87,227 compressed bytes / 388,249 unpacked bytes. Per-peer reports:
-[4.7.1](./benchmarks/results/package-maplibre-4.json),
-[5.24.1](./benchmarks/results/package-maplibre-5.json),
-[6.22.0](./benchmarks/results/package-maplibre-6.json).
+[4.7.1](../benchmarks/results/package-maplibre-4.json),
+[5.24.1](../benchmarks/results/package-maplibre-5.json),
+[6.22.0](../benchmarks/results/package-maplibre-6.json).
 The generated archive is `artifacts/package/stipple-maplibre-0.5.0.tgz`.
 This verifies the local development archive, not a new published 0.5.0 release.
 
 ### Supporting guides
 
-- [Benchmark protocol, checked-in samples and budgets](./benchmarks/README.md)
-- [Migration guide](./MIGRATION.md) and [runnable examples](./examples/README.md)
-- [Deployment/CSP and import limits](./demo/DEPLOYMENT.md)
-- [Sprite format and density limits](./demo/SPRITE_EXPORT.md)
-- [Experimental API measurements and integration constraints](./demo/MODERN_MAPLIBRE.md)
+- [Benchmark protocol, checked-in samples and budgets](../benchmarks/README.md)
+- [Migration guide](../MIGRATION.md) and [runnable examples](../examples/README.md)
+- [Deployment/CSP and import limits](../demo/DEPLOYMENT.md)
+- [Sprite format and density limits](../demo/SPRITE_EXPORT.md)
+- [Experimental API measurements and integration constraints](../demo/MODERN_MAPLIBRE.md)
 
 `npm audit` retains one low-severity development-only [esbuild advisory](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr)
 through tsup/vite. The affected Windows development-server behavior is not used by this
-project's scripts. The accepted item is tracked in `MAPLIBRE_MODERNIZATION.md`;
+project's scripts. The accepted item is tracked in the
+[modernization archive](./archive/MAPLIBRE_MODERNIZATION.md);
 the moderate-or-higher audit gate remains enabled. Do not use a forced dependency
 upgrade to suppress it without validating the build toolchain.
 

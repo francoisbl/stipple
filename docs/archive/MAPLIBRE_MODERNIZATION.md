@@ -1,4 +1,8 @@
-# Modernisation MapLibre
+# Modernisation MapLibre — archive
+
+Suivi historique de l'audit achevé pour la version 0.6.0. Pour la maintenance,
+consulter la [procédure de publication](../RELEASE.md) et le
+[guide de migration](../../MIGRATION.md).
 
 Plan d'exécution issu de l'audit technique de décembre 2026. Chaque tâche doit
 rester livrable et vérifiable indépendamment avant de passer à la suivante.
@@ -32,7 +36,7 @@ sont vérifiés automatiquement dans la CI.
 - [x] Isoler les adaptateurs MapLibre des contrôleurs DOM.
 - [x] Ajouter des tests unitaires aux modules extraits sans modifier le comportement visible.
 
-Sept modules ES natifs sont décrits dans `demo/README.md`. L'orchestration de
+Sept modules ES natifs sont décrits dans [demo/README.md](../../demo/README.md). L'orchestration de
 l'éditeur et des exemples thématiques reste dans `app.js` (~3 400 lignes).
 Les tests couvrent aussi le ZIP téléchargé et la restauration de session.
 
@@ -49,7 +53,7 @@ des responsabilités et le smoke test de la tâche 2 reste vert.
 Sur 64 polygones avec le style par défaut : 64 → 1 source et 384 → 6 couches.
 Les contours sont regroupés par type de tirets ; les placements SVG entiers
 conservent leurs sources de points. Protocole, mesures et limites mémoire dans
-`demo/POLYGON_PERFORMANCE.md`.
+[demo/POLYGON_PERFORMANCE.md](../../demo/POLYGON_PERFORMANCE.md).
 
 Critère de sortie : l'import d'un jeu de données représentatif crée un nombre
 borné de sources/couches et améliore les mesures sans perte fonctionnelle.
@@ -65,7 +69,8 @@ la validation. Les fichiers sont transmis comme handles Blob/File ; seuls les
 64 polygones retenus et un résultat plafonné à 8 MiB reviennent à l'interface.
 Annulation, délai maximal et erreurs conservent le jeu de données courant.
 Les quatre lecteurs réels ont été vérifiés sur Chromium, Firefox et WebKit.
-Protocole, budgets et commande de test dans `demo/IMPORT_WORKERS.md`.
+Protocole, budgets et commande de test dans
+[demo/IMPORT_WORKERS.md](../../demo/IMPORT_WORKERS.md).
 
 Critère de sortie : l'interface reste interactive pendant un import volumineux
 et les erreurs/annulations laissent l'application dans un état cohérent.
@@ -77,7 +82,8 @@ et les erreurs/annulations laissent l'application dans un état cohérent.
 - [x] Tester les modes de composition et les expressions modernes utiles au rendu.
 - [x] Conserver un chemin compatible pour les versions MapLibre déclarées supportées.
 
-Prototypes isolés, mesures et décisions dans `demo/MODERN_MAPLIBRE.md`.
+Prototypes isolés, mesures et décisions dans
+[demo/MODERN_MAPLIBRE.md](../../demo/MODERN_MAPLIBRE.md).
 Catalogue initial : 64 → 1 texture pour une seule entrée visible ; recoloration
 monochrome : une seule texture SDF pour 60 couleurs. Replis testés sur 4.7.1 et
 5.24.1. L'activation dans l'API publique reste distincte : elle exige notamment
@@ -98,7 +104,7 @@ de l'utilisateur. L'URL absolue du sprite doit être renseignée après héberge
 Le chargement natif, sans runtime Stipple, est vérifié sur les trois moteurs et
 la matrice MapLibre 4/5/6. Les atlas sont bornés à 2048²/4096² pixels ; le ZIP
 de PNG individuels reste disponible. Format, intégration et limites dans
-`demo/SPRITE_EXPORT.md`.
+[demo/SPRITE_EXPORT.md](../../demo/SPRITE_EXPORT.md).
 
 Critère de sortie : un style MapLibre externe peut consommer directement le
 sprite exporté sans code spécifique à Stipple.
@@ -118,7 +124,7 @@ annonces polies et réduction des animations sont testés sur les trois moteurs.
 Les 21 tests d'accessibilité incluent des scans axe sans exclusion de règle ou
 d'élément. La recette manuelle et les limites des vérifications automatisées
 (lecteurs d'écran, zoom natif, contraste système) sont dans
-`demo/ACCESSIBILITY.md`.
+[demo/ACCESSIBILITY.md](../../demo/ACCESSIBILITY.md).
 
 Critère de sortie : aucun défaut axe sérieux/critique et tous les parcours clés
 sont réalisables au clavier.
@@ -131,7 +137,7 @@ sont réalisables au clavier.
 - [x] Exécuter la validation complète et un test du paquet publié localement.
 
 Commande de benchmark répétée, rapports bruts/min-médiane-max et budgets dans
-`benchmarks/`. Sur trois échantillons, le délai médian d'import passe de
+[benchmarks/](../../benchmarks/). Sur trois échantillons, le délai médian d'import passe de
 1 063 à 482 ms sur la machine de recette ; les garanties CI portent sur les
 octets et la structure, pas sur un temps universel. Deux profils CSP distinguent
 le document du worker d'import pour les modules imbriqués sous Firefox.
@@ -143,10 +149,11 @@ en Node, TypeScript strict Bundler et Chromium avec MapLibre 4.7.1/5.24.1/6.22.0
 Le bilan npm reste à un avis faible de développement accepté. La limite des
 types NodeNext de MapLibre 5 est documentée.
 
-Procédure et preuves dans `RELEASE.md`, migration dans `MIGRATION.md`, exemple
-dans `examples/`. La version de publication retenue est 0.6.0 ; le manifeste,
+Procédure et preuves dans [RELEASE.md](../RELEASE.md), migration dans
+[MIGRATION.md](../../MIGRATION.md), exemple dans [examples/](../../examples/).
+La version de publication retenue est 0.6.0 ; le manifeste,
 le lockfile et le changelog sont alignés. L'archive et le workflow manuel de
-publication sont décrits dans `RELEASE.md`.
+publication sont décrits dans [RELEASE.md](../RELEASE.md).
 
 Critère de sortie : la release est reproductible, documentée et assortie de
 preuves de compatibilité et de performance.

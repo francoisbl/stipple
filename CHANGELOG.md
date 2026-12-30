@@ -39,7 +39,7 @@ MapLibre modernization release.
   release guide. No corrected advisory or experiment is described as a new
   production capability without a verified integration.
 
-See [MIGRATION.md](./MIGRATION.md) and [RELEASE.md](./RELEASE.md).
+See [MIGRATION.md](./MIGRATION.md) and [RELEASE.md](./docs/RELEASE.md).
 
 ## 0.5.0 - 2026-10-14
 

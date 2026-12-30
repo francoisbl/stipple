@@ -480,7 +480,7 @@ recipe](./demo/ACCESSIBILITY.md) for verification scope and shortcuts.
 For the 0.6.0 modernization release, see the [migration guide](./MIGRATION.md),
 [deployment/CSP guide](./demo/DEPLOYMENT.md), [runnable examples](./examples/README.md),
 [repeatable benchmarks and budgets](./benchmarks/README.md), and
-[release verification procedure](./RELEASE.md).
+[release verification procedure](./docs/RELEASE.md).
 
 ```sh
 npm run benchmark -- --samples=3
@@ -488,7 +488,7 @@ npm run test:package -- --browser
 ```
 
 These commands produce local measurement reports and an installed-archive
-smoke check. The [release procedure](./RELEASE.md) describes the versioned
+smoke check. The [release procedure](./docs/RELEASE.md) describes the versioned
 archive, publication rehearsal and manual npm publishing workflow.
 
 ## Repository structure
